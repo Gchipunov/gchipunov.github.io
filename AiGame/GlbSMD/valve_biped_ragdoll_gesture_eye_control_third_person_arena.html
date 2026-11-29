@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VALVE BIPED // Gesture & Eye-Track Ragdoll FPS</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Cannon.js 0.6.2 for real-time 3D Ragdoll Rigid-Body & Constraint Physics -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <!-- Tone.js for procedural combat SFX -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- MediaPipe Hands & FaceMesh (Iris/Eye-Gaze + Dual Hand Gesture Tracking) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-hud {
+      font-family: 'Chakra Petch', sans-serif;
+    }
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+    #fx-overlay-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 5;
+      pointer-events: none;
+    }
+    @keyframes reticlePulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.85; }
+      50% { transform: translate(-50%, -50%) scale(1.14); opacity: 1; }
+    }
+    .gaze-reticle {
+      animation: reticlePulse 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- 3D WebGL Arena Container -->
+  <div id="webgl-container"></div>
+
+  <!-- 2D Impact & Swipe Trail Overlay -->
+  <canvas id="fx-overlay-canvas"></canvas>
+
+  <!-- Dynamic Eye-Gaze / Aim Reticle -->
+  <div id="gaze-reticle" class="gaze-reticle fixed left-1/2 top-1/2 z-10 pointer-events-none flex items-center justify-center">
+    <div class="w-10 h-10 rounded-full border-2 border-amber-400/80 flex items-center justify-center shadow-[0_0_15px_rgba(251,191,36,0.5)]">
+      <div id="gaze-dot" class="w-2 h-2 rounded-full bg-amber-300 transition-transform duration-75"></div>
+    </div>
+  </div>
+
+  <!-- Top HUD: Fighter Health Bars, Wave Counter & Sensor Controls -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-col gap-2 pointer-events-none">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Player Status + Dual Enemy Health Bars -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-950/80 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3 py-2 shadow-xl pointer-events-auto">
+        <!-- Player HP -->
+        <div>
+          <div class="flex items-center justify-between gap-3 text-[10px] sm:text-xs font-hud font-bold text-amber-400">
+            <span>PLAYER // BIPED-00</span>
+            <span id="player-hp-text">100</span>
+          </div>
+          <div class="w-24 sm:w-32 h-2.5 bg-slate-800 rounded-full overflow-hidden mt-1 border border-slate-700">
+            <div id="player-hp-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="h-7 w-px bg-slate-700"></div>
+
+        <!-- Enemy 1: Valve Biped Alpha (Orange/Gold) -->
+        <div>
+          <div class="flex items-center justify-between gap-2 text-[10px] sm:text-xs font-hud font-bold text-orange-400">
+            <span>BIPED-01</span>
+            <span id="enemy0-hp-text">100</span>
+          </div>
+          <div class="w-20 sm:w-28 h-2.5 bg-slate-800 rounded-full overflow-hidden mt-1 border border-slate-700">
+            <div id="enemy0-hp-bar" class="h-full bg-gradient-to-r from-red-600 to-orange-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Enemy 2: Valve Biped Beta (Cyan/Cobalt) -->
+        <div>
+          <div class="flex items-center justify-between gap-2 text-[10px] sm:text-xs font-hud font-bold text-cyan-400">
+            <span>BIPED-02</span>
+            <span id="enemy1-hp-text">100</span>
+          </div>
+          <div class="w-20 sm:w-28 h-2.5 bg-slate-800 rounded-full overflow-hidden mt-1 border border-slate-700">
+            <div id="enemy1-hp-bar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Live Combat & Sensor Telemetry -->
+      <div class="hidden md:flex items-center gap-2 bg-slate-950/80 backdrop-blur-md border border-amber-500/30 rounded-full px-4 py-1.5 text-xs font-medium text-amber-200 shadow-lg pointer-events-auto">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span id="combat-status-text">3rd-Person ValveBiped Ragdoll Ready: Eye Gaze Move + Hand Gesture Strikes</span>
+      </div>
+
+      <!-- Right: Sensor Toggles & Respawn -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="toggle-sensors-btn" class="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-slate-950 font-hud font-bold text-xs px-3.5 py-2 rounded-xl shadow-lg transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          <span id="sensors-btn-label">Eye + Hand Cam: OFF</span>
+        </button>
+
+        <button id="respawn-btn" class="bg-slate-900/85 hover:bg-slate-800 active:scale-95 border border-slate-700 text-slate-200 font-hud font-bold text-xs px-3 py-2 rounded-xl shadow-lg transition">
+          ↻ Reset Fight
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Picture-in-Picture Dual Hand & Eye-Gaze Tracker Monitor -->
+  <div id="pip-tracker-card" class="fixed left-3 sm:left-4 top-20 z-20 w-44 h-32 sm:w-56 sm:h-40 rounded-2xl overflow-hidden bg-slate-950/90 border-2 border-amber-400/60 shadow-2xl hidden">
+    <video id="webcam-video" class="w-full h-full object-cover scale-x-[-1]" playsinline muted></video>
+    <canvas id="tracker-overlay-canvas" class="absolute inset-0 w-full h-full scale-x-[-1] pointer-events-none"></canvas>
+    <div class="absolute top-1.5 left-2 right-2 flex justify-between items-center text-[10px] font-hud font-bold">
+      <span id="eye-gaze-badge" class="bg-slate-950/85 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-500/40">👁️ GAZE: CENTER</span>
+      <span id="hand-pose-badge" class="bg-slate-950/85 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/40">✊ READY</span>
+    </div>
+  </div>
+
+  <!-- KO / Victory Banner Modal -->
+  <div id="round-banner" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm hidden">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-sm w-[90%] text-center shadow-2xl">
+      <div id="round-banner-tag" class="text-xs font-hud font-bold tracking-widest text-amber-400 uppercase mb-1">ARENA COMPLETE</div>
+      <h2 id="round-banner-title" class="font-hud text-3xl font-bold text-white mb-2">KNOCKOUT!</h2>
+      <p id="round-banner-desc" class="text-xs sm:text-sm text-slate-300 mb-5">Both Valve Biped ragdoll combatants have been neutralized.</p>
+      <button id="banner-next-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-hud font-bold py-3 rounded-xl shadow-lg active:scale-95 transition">
+        SPAWN NEXT WAVE
+      </button>
+    </div>
+  </div>
+
+  <!-- Bottom Controls: Virtual Eye-Movement Joystick (Left) + Hand Combat Spell/Strike Pads (Right) -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-end justify-between gap-3 pointer-events-none">
+    <!-- Left: Eye-Gaze / Virtual FPS Movement Pad (Works with Touch Drag OR Webcam Eye Gaze) -->
+    <div class="flex flex-col items-center gap-1.5 pointer-events-auto">
+      <div id="move-joystick-zone" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-950/75 backdrop-blur-md border-2 border-cyan-400/40 shadow-2xl flex items-center justify-center">
+        <!-- Crosshair guides -->
+        <div class="absolute inset-x-3 h-px bg-cyan-400/20"></div>
+        <div class="absolute inset-y-3 w-px bg-cyan-400/20"></div>
+        <span class="absolute top-1.5 text-[9px] font-hud text-cyan-300/70">FWD</span>
+        <span class="absolute bottom-1.5 text-[9px] font-hud text-cyan-300/70">BACK</span>
+        <span class="absolute left-2 text-[9px] font-hud text-cyan-300/70">L</span>
+        <span class="absolute right-2 text-[9px] font-hud text-cyan-300/70">R</span>
+        <!-- Draggable Thumb / Eye Gaze Indicator -->
+        <div id="move-joystick-knob" class="w-11 h-11 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 border-2 border-white shadow-[0_0_15px_rgba(56,189,248,0.6)] flex items-center justify-center text-xs font-bold text-slate-950">
+          👁️
+        </div>
+      </div>
+      <span class="text-[10px] font-hud text-cyan-200/90 bg-slate-950/70 px-2.5 py-0.5 rounded-full border border-slate-800">EYE / MOVE PAD</span>
+    </div>
+
+    <!-- Center Quick Turn & Jump Pills (Mobile Friendly) -->
+    <div class="hidden sm:flex items-center gap-2 pointer-events-auto mb-2">
+      <button id="btn-turn-left" class="bg-slate-950/80 hover:bg-slate-900 active:scale-90 border border-slate-700 text-slate-200 font-hud text-xs px-3.5 py-2 rounded-xl">↺ LOOK L</button>
+      <button id="btn-dash" class="bg-slate-950/80 hover:bg-slate-900 active:scale-90 border border-cyan-500/50 text-cyan-200 font-hud text-xs px-4 py-2 rounded-xl">⚡ DASH</button>
+      <button id="btn-turn-right" class="bg-slate-950/80 hover:bg-slate-900 active:scale-90 border border-slate-700 text-slate-200 font-hud text-xs px-3.5 py-2 rounded-xl">LOOK R ↻</button>
+    </div>
+
+    <!-- Right: Hand Gesture Combat Action Buttons -->
+    <div class="grid grid-cols-2 gap-2 w-48 sm:w-64 bg-slate-950/80 backdrop-blur-xl border border-amber-400/30 p-2 rounded-2xl shadow-2xl pointer-events-auto">
+      <button id="btn-left-jab" class="flex flex-col items-center justify-center bg-gradient-to-b from-amber-500/30 to-orange-700/40 hover:from-amber-500/45 active:scale-90 border border-amber-400/70 rounded-xl py-2.5 px-1 transition">
+        <span class="text-base sm:text-lg leading-none">🤛</span>
+        <span class="text-[11px] font-hud font-bold text-amber-200 mt-1">LEFT JAB</span>
+      </button>
+
+      <button id="btn-right-hook" class="flex flex-col items-center justify-center bg-gradient-to-b from-red-500/30 to-rose-800/40 hover:from-red-500/45 active:scale-90 border border-red-400/70 rounded-xl py-2.5 px-1 transition">
+        <span class="text-base sm:text-lg leading-none">🤜</span>
+        <span class="text-[11px] font-hud font-bold text-red-200 mt-1">RIGHT HOOK</span>
+      </button>
+
+      <button id="btn-force-push" class="flex flex-col items-center justify-center bg-gradient-to-b from-cyan-500/30 to-blue-800/40 hover:from-cyan-500/45 active:scale-90 border border-cyan-400/70 rounded-xl py-2.5 px-1 transition">
+        <span class="text-base sm:text-lg leading-none">✋</span>
+        <span class="text-[11px] font-hud font-bold text-cyan-200 mt-1">PALM BLAST</span>
+      </button>
+
+      <button id="btn-block-guard" class="flex flex-col items-center justify-center bg-gradient-to-b from-emerald-500/30 to-teal-800/40 hover:from-emerald-500/45 active:scale-90 border border-emerald-400/70 rounded-xl py-2.5 px-1 transition">
+        <span class="text-base sm:text-lg leading-none">🛡️</span>
+        <span class="text-[11px] font-hud font-bold text-emerald-200 mt-1">GUARD / PARRY</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * VALVE BIPED // 3RD-PERSON PROCEDURAL RAGDOLL GESTURE & EYE-CONTROL FIGHTER
+     * -------------------------------------------------------------------------
+     * Exact Source Engine `commonbones.qci` ($definebone) Skeleton Hierarchy:
+     * - Core Spine Chain:
+     *   ValveBiped.Bip01_Pelvis -> Spine -> Spine1 -> Spine2 -> Spine4 -> Neck1 -> Head1 (+ ValveBiped.forward)
+     * - Arm & Hand Chains (Right & Left):
+     *   Spine4 -> R/L_Clavicle -> R/L_UpperArm -> R/L_Forearm -> R/L_Hand (+ Anim_Attachment_RH/LH)
+     *   + Articulated 5-Finger Procedural Meshes (`Finger0..4` / `Finger01..42` curling dynamically on fist!)
+     * - Leg & Foot Chains (Right & Left):
+     *   Pelvis -> R/L_Thigh -> R/L_Calf -> R/L_Foot -> R/L_Toe0
+     */
+
+    // =========================================================================
+    // 1. EXACT VALVEBIPED QCI BONE DEFINITION TABLE (FROM commonbones.qci)
+    // =========================================================================
+    const QCI_SCALE = 0.088;
+    const VALVE_BIPED_QCI = [
+      { name: "ValveBiped.Bip01_Pelvis",      parent: "",                         pos: [-0.000005, -0.533615, 38.566917], rot: [0.000000, 0.000000, 89.999985] },
+      { name: "ValveBiped.Bip01_Spine",       parent: "ValveBiped.Bip01_Pelvis",  pos: [0.000005, 3.345127, -2.981901],   rot: [4.944224, 89.999985, 89.999985] },
+      { name: "ValveBiped.Bip01_Spine1",      parent: "ValveBiped.Bip01_Spine",   pos: [4.018330, 0.000000, 0.000000],    rot: [0.000000, -1.675443, 0.000000] },
+      { name: "ValveBiped.Bip01_Spine2",      parent: "ValveBiped.Bip01_Spine1",  pos: [3.518566, 0.000000, 0.000000],    rot: [0.000000, 5.748830, 0.000000] },
+      { name: "ValveBiped.Bip01_Spine4",      parent: "ValveBiped.Bip01_Spine2",  pos: [8.942642, 0.000000, 0.000000],    rot: [0.000000, 11.120881, 0.000000] },
+      { name: "ValveBiped.Bip01_Neck1",       parent: "ValveBiped.Bip01_Spine4",  pos: [3.307270, 0.000000, 0.000000],    rot: [0.000000, 22.945694, 179.999863] },
+      { name: "ValveBiped.Bip01_Head1",       parent: "ValveBiped.Bip01_Neck1",   pos: [3.593712, 0.000000, 0.000000],    rot: [-0.000057, 23.295723, 0.000000] },
+      { name: "ValveBiped.forward",           parent: "ValveBiped.Bip01_Head1",   pos: [2.000000, -3.000000, 0.000000],   rot: [0.000000, -76.000000, -90.000000] },
+      { name: "ValveBiped.Bip01_R_Clavicle",  parent: "ValveBiped.Bip01_Spine4",  pos: [2.033352, 1.000771, -1.937610],   rot: [73.712029, 168.618774, -95.596497] },
+      { name: "ValveBiped.Bip01_R_UpperArm",  parent: "ValveBiped.Bip01_R_Clavicle", pos: [6.028144, 0.000000, 0.000000], rot: [-0.462090, -33.623802, 93.935234] },
+      { name: "ValveBiped.Bip01_R_Forearm",   parent: "ValveBiped.Bip01_R_UpperArm", pos: [11.692551, 0.000000, 0.000004], rot: [-0.000005, -3.459061, 0.000000] },
+      { name: "ValveBiped.Bip01_R_Hand",      parent: "ValveBiped.Bip01_R_Forearm",  pos: [11.481699, 0.000000, 0.000000], rot: [6.108071, 2.532072, -89.664284] },
+      { name: "ValveBiped.Anim_Attachment_RH",parent: "ValveBiped.Bip01_R_Hand",     pos: [2.676088, -1.712442, 0.000000], rot: [0.000000, -89.999977, -89.999985] },
+      { name: "ValveBiped.Bip01_L_Clavicle",  parent: "ValveBiped.Bip01_Spine4",  pos: [2.033344, 1.000767, 1.937660],    rot: [-73.711861, 168.619278, 91.480545] },
+      { name: "ValveBiped.Bip01_L_UpperArm",  parent: "ValveBiped.Bip01_L_Clavicle", pos: [6.028142, 0.000000, 0.000000], rot: [2.738795, -33.527943, -90.505157] },
+      { name: "ValveBiped.Bip01_L_Forearm",   parent: "ValveBiped.Bip01_L_UpperArm", pos: [11.692554, 0.000000, 0.000004], rot: [-0.000004, -3.459061, 0.000000] },
+      { name: "ValveBiped.Bip01_L_Hand",      parent: "ValveBiped.Bip01_L_Forearm",  pos: [11.481670, 0.000000, -0.000031],rot: [-6.108481, 2.532072, 90.136742] },
+      { name: "ValveBiped.Anim_Attachment_LH",parent: "ValveBiped.Bip01_L_Hand",     pos: [2.676087, -1.712442, 0.000000], rot: [-0.000019, 90.000023, 90.000023] },
+      { name: "ValveBiped.Bip01_R_Thigh",     parent: "ValveBiped.Bip01_Pelvis",  pos: [-3.890452, 0.000004, 0.000007],   rot: [2.970500, -90.299347, -89.999985] },
+      { name: "ValveBiped.Bip01_R_Calf",      parent: "ValveBiped.Bip01_R_Thigh",   pos: [17.848173, 0.000000, 0.000000],   rot: [0.000000, 1.958771, 0.000000] },
+      { name: "ValveBiped.Bip01_R_Foot",      parent: "ValveBiped.Bip01_R_Calf",    pos: [16.525253, 0.000000, 0.000000],   rot: [2.336451, -61.399998, 2.212226] },
+      { name: "ValveBiped.Bip01_R_Toe0",      parent: "ValveBiped.Bip01_R_Foot",    pos: [6.879455, 0.000000, 0.000000],    rot: [-0.169060, -33.482128, -4.660049] },
+      { name: "ValveBiped.Bip01_L_Thigh",     parent: "ValveBiped.Bip01_Pelvis",  pos: [3.890452, -0.000004, -0.000003],  rot: [2.970156, -89.700790, -89.999985] },
+      { name: "ValveBiped.Bip01_L_Calf",      parent: "ValveBiped.Bip01_L_Thigh",   pos: [17.848177, 0.000000, 0.000000],   rot: [0.000000, 1.959516, 0.000000] },
+      { name: "ValveBiped.Bip01_L_Foot",      parent: "ValveBiped.Bip01_L_Calf",    pos: [16.525253, 0.000000, 0.000000],   rot: [-2.336617, -61.400341, -1.599413] },
+      { name: "ValveBiped.Bip01_L_Toe0",      parent: "ValveBiped.Bip01_L_Foot",    pos: [6.879453, 0.000000, 0.000000],    rot: [-0.169039, -33.482132, -0.418217] }
+    ];
+
+    // =========================================================================
+    // 2. GLOBAL STATE & PROCEDURAL AUDIO (TONE.JS)
+    // =========================================================================
+    const GAME = {
+      playerHP: 100,
+      maxPlayerHP: 100,
+      playerAnchorPos: new THREE.Vector3(0, 1.85, 9.5),
+      yaw: 0,
+      pitch: 0.24,
+      targetYaw: 0,
+      targetPitch: 0.24,
+      moveInput: { x: 0, z: 0 },
+      eyeGaze: { x: 0, y: 0, active: false },
+      isBlocking: false,
+      blockTimer: 0,
+      sensorsEnabled: false,
+      roundOver: false,
+      wave: 1,
+      screenShake: 0
+    };
+
+    const SFX = {
+      ready: false,
+      punchSynth: null,
+      blastNoise: null,
+      init() {
+        if (this.ready || typeof Tone === 'undefined') return;
+        try {
+          Tone.start();
+          this.punchSynth = new Tone.MembraneSynth({
+            pitchDecay: 0.04,
+            octaves: 5,
+            envelope: { attack: 0.005, decay: 0.22, sustain: 0, release: 0.1 }
+          }).toDestination();
+          this.punchSynth.volume.value = -6;
+
+          const filter = new Tone.Filter(650, 'bandpass').toDestination();
+          this.blastNoise = new Tone.NoiseSynth({
+            noise: { type: 'white' },
+            envelope: { attack: 0.01, decay: 0.28, sustain: 0, release: 0.1 }
+          }).connect(filter);
+          this.blastNoise.volume.value = -8;
+          this.ready = true;
+        } catch (e) {}
+      },
+      playHit(heavy = false) {
+        this.init();
+        if (!this.ready) return;
+        this.punchSynth.triggerAttackRelease(heavy ? 'C1' : 'G1', '16n');
+        if (heavy) this.blastNoise.triggerAttackRelease('16n');
+      },
+      playWhoosh() {
+        this.init();
+        if (!this.ready) return;
+        this.blastNoise.triggerAttackRelease('32n');
+      },
+      playBlock() {
+        this.init();
+        if (!this.ready) return;
+        this.punchSynth.triggerAttackRelease('E3', '32n');
+      }
+    };
+
+    // =========================================================================
+    // 3. THREE.JS & CANNON.JS SCENE INITIALIZATION
+    // =========================================================================
+    const container = document.getElementById('webgl-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+    scene.fog = new THREE.FogExp2(0x090d16, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 150);
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfef3c7, 1.25);
+    dirLight.position.set(12, 22, 14);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 55;
+    const d = 18;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const world = new CANNON.World();
+    world.gravity.set(0, -22, 0);
+    world.broadphase = new CANNON.NaiveBroadphase();
+    world.solver.iterations = 12;
+
+    const defaultMat = new CANNON.Material('default');
+    const defaultContactMat = new CANNON.ContactMaterial(defaultMat, defaultMat, {
+      friction: 0.55,
+      restitution: 0.25
+    });
+    world.addContactMaterial(defaultContactMat);
+    world.defaultContactMaterial = defaultContactMat;
+
+    // Octagonal Combat Arena Floor
+    const arenaRadius = 16;
+    const floorGeo = new THREE.CylinderGeometry(arenaRadius, arenaRadius + 0.6, 0.6, 8);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.65,
+      metalness: 0.25
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.y = -0.3;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    const ringGeo = new THREE.RingGeometry(arenaRadius - 0.35, arenaRadius, 8);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.02;
+    scene.add(ringMesh);
+
+    const gridHelper = new THREE.GridHelper(28, 28, 0x334155, 0x1e293b);
+    gridHelper.position.y = 0.01;
+    scene.add(gridHelper);
+
+    const groundBody = new CANNON.Body({ mass: 0 });
+    groundBody.addShape(new CANNON.Plane());
+    groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    world.addBody(groundBody);
+
+    // =========================================================================
+    // 4. PROCEDURAL VALVEBIPED ACTIVE RAGDOLL CLASS (PLAYER & ENEMIES)
+    // =========================================================================
+    const ragdollFighters = [];
+    let playerRagdoll = null;
+
+    function slerpCannonQuat(currentQuat, targetQuat, t) {
+      const qA = new THREE.Quaternion(currentQuat.x, currentQuat.y, currentQuat.z, currentQuat.w);
+      const qB = new THREE.Quaternion(targetQuat.x, targetQuat.y, targetQuat.z, targetQuat.w);
+      qA.slerp(qB, t);
+      currentQuat.set(qA.x, qA.y, qA.z, qA.w);
+    }
+
+    class ValveBipedRagdoll {
+      constructor(id, name, spawnPos, colors, isPlayer = false) {
+        this.id = id;
+        this.name = name;
+        this.isPlayer = isPlayer;
+        this.spawnPos = spawnPos.clone();
+        this.colors = colors;
+        this.hp = 100;
+        this.maxHp = 100;
+        this.knockdownTimer = 0;
+        this.attackCooldown = 0;
+        this.windupTimer = 0;
+        this.activePunchHand = null;
+        this.punchProgress = 0;
+        this.fingerCurlL = 0.25;
+        this.fingerCurlR = 0.25;
+        this.hitFlash = 0;
+        this.walkCycle = Math.random() * Math.PI * 2;
+        this.facingYaw = isPlayer ? Math.PI : 0;
+
+        this.bones = {};
+        this.boneList = [];
+        this.constraints = [];
+        this.fingerMeshes = { L: [], R: [] };
+
+        this.buildSkeleton();
+      }
+
+      addBonePart(qciName, pos, halfExtents, mass, colorHex, emissiveHex = 0x000000) {
+        const shape = new CANNON.Box(new CANNON.Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
+        const body = new CANNON.Body({
+          mass,
+          linearDamping: 0.35,
+          angularDamping: 0.72
+        });
+        body.addShape(shape);
+        body.position.set(pos.x, pos.y, pos.z);
+        world.addBody(body);
+
+        const geo = new THREE.BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2);
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          emissive: emissiveHex,
+          emissiveIntensity: 0.25,
+          roughness: 0.42,
+          metalness: 0.35
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        const part = { name: qciName, body, mesh, halfExtents, baseColor: colorHex };
+        this.bones[qciName] = part;
+        this.boneList.push(part);
+        return part;
+      }
+
+      connectBones(boneA, boneB, pivotA, pivotB) {
+        const c = new CANNON.ConeTwistConstraint(boneA.body, boneB.body, {
+          pivotA: new CANNON.Vec3(pivotA.x, pivotA.y, pivotA.z),
+          pivotB: new CANNON.Vec3(pivotB.x, pivotB.y, pivotB.z),
+          axisA: CANNON.Vec3.UNIT_Y,
+          axisB: CANNON.Vec3.UNIT_Y,
+          angle: Math.PI * 0.32,
+          twistAngle: Math.PI * 0.22
+        });
+        c.collideConnected = false;
+        world.addConstraint(c);
+        this.constraints.push(c);
+      }
+
+      attachFingersAndVisor() {
+        // Head forward sensor visor ("ValveBiped.forward")
+        const headMesh = this.bones['ValveBiped.Bip01_Head1'].mesh;
+        const visorGeo = new THREE.BoxGeometry(0.32, 0.11, 0.08);
+        const visorMat = new THREE.MeshStandardMaterial({
+          color: this.colors.accent,
+          emissive: this.colors.accent,
+          emissiveIntensity: 0.85,
+          roughness: 0.2
+        });
+        const visor = new THREE.Mesh(visorGeo, visorMat);
+        visor.position.set(0, 0.03, 0.22);
+        headMesh.add(visor);
+
+        // Articulated 5-Finger ValveBiped.Bip01_L/R_Finger0..4 on each Hand
+        ['L', 'R'].forEach(side => {
+          const handMesh = this.bones[`ValveBiped.Bip01_${side}_Hand`].mesh;
+          const fingerMat = new THREE.MeshStandardMaterial({
+            color: this.colors.limb,
+            emissive: this.colors.accent,
+            emissiveIntensity: 0.15,
+            roughness: 0.4
+          });
+          for (let f = 0; f < 5; f++) {
+            const fingerRoot = new THREE.Group();
+            const isThumb = f === 0;
+            const offsetX = isThumb ? (side === 'R' ? -0.11 : 0.11) : (-0.075 + (f - 1) * 0.05);
+            const offsetY = isThumb ? -0.02 : -0.11;
+            const offsetZ = isThumb ? 0.04 : 0;
+            fingerRoot.position.set(offsetX, offsetY, offsetZ);
+
+            const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.085, 0.032), fingerMat);
+            seg1.position.y = -0.04;
+            fingerRoot.add(seg1);
+
+            const joint2 = new THREE.Group();
+            joint2.position.y = -0.08;
+            const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.075, 0.028), fingerMat);
+            seg2.position.y = -0.035;
+            joint2.add(seg2);
+            fingerRoot.add(joint2);
+
+            handMesh.add(fingerRoot);
+            this.fingerMeshes[side].push({ root: fingerRoot, mid: joint2, isThumb, side });
+          }
+        });
+      }
+
+      buildSkeleton() {
+        const sx = this.spawnPos.x;
+        const sz = this.spawnPos.z;
+        const c = this.colors;
+
+        // Core Spine Chain (Pelvis -> Spine1 -> Spine2 -> Spine4 -> Head1)
+        const pelvis = this.addBonePart('ValveBiped.Bip01_Pelvis', { x: sx, y: 1.95, z: sz }, { x: 0.30, y: 0.18, z: 0.20 }, 16, c.armor);
+        const spine2 = this.addBonePart('ValveBiped.Bip01_Spine2', { x: sx, y: 2.55, z: sz }, { x: 0.34, y: 0.32, z: 0.22 }, 20, c.torso, c.accent);
+        const head   = this.addBonePart('ValveBiped.Bip01_Head1',  { x: sx, y: 3.18, z: sz }, { x: 0.21, y: 0.23, z: 0.21 }, 7, c.limb);
+
+        this.connectBones(pelvis, spine2, { x: 0, y: 0.20, z: 0 }, { x: 0, y: -0.34, z: 0 });
+        this.connectBones(spine2, head,   { x: 0, y: 0.36, z: 0 }, { x: 0, y: -0.25, z: 0 });
+
+        // Left & Right Arms (Clavicle/UpperArm -> Forearm -> Hand)
+        const rUpper = this.addBonePart('ValveBiped.Bip01_R_UpperArm', { x: sx - 0.52, y: 2.65, z: sz }, { x: 0.12, y: 0.26, z: 0.12 }, 5, c.armor);
+        const rFore  = this.addBonePart('ValveBiped.Bip01_R_Forearm',  { x: sx - 0.52, y: 2.12, z: sz }, { x: 0.11, y: 0.25, z: 0.11 }, 4, c.limb);
+        const rHand  = this.addBonePart('ValveBiped.Bip01_R_Hand',     { x: sx - 0.52, y: 1.75, z: sz }, { x: 0.12, y: 0.12, z: 0.12 }, 3.5, c.accent, c.accent);
+
+        this.connectBones(spine2, rUpper, { x: -0.42, y: 0.24, z: 0 }, { x: 0, y: 0.26, z: 0 });
+        this.connectBones(rUpper, rFore,  { x: 0, y: -0.27, z: 0 },    { x: 0, y: 0.25, z: 0 });
+        this.connectBones(rFore,  rHand,  { x: 0, y: -0.26, z: 0 },    { x: 0, y: 0.12, z: 0 });
+
+        const lUpper = this.addBonePart('ValveBiped.Bip01_L_UpperArm', { x: sx + 0.52, y: 2.65, z: sz }, { x: 0.12, y: 0.26, z: 0.12 }, 5, c.armor);
+        const lFore  = this.addBonePart('ValveBiped.Bip01_L_Forearm',  { x: sx + 0.52, y: 2.12, z: sz }, { x: 0.11, y: 0.25, z: 0.11 }, 4, c.limb);
+        const lHand  = this.addBonePart('ValveBiped.Bip01_L_Hand',     { x: sx + 0.52, y: 1.75, z: sz }, { x: 0.12, y: 0.12, z: 0.12 }, 3.5, c.accent, c.accent);
+
+        this.connectBones(spine2, lUpper, { x: 0.42, y: 0.24, z: 0 }, { x: 0, y: 0.26, z: 0 });
+        this.connectBones(lUpper, lFore,  { x: 0, y: -0.27, z: 0 },   { x: 0, y: 0.25, z: 0 });
+        this.connectBones(lFore,  lHand,  { x: 0, y: -0.26, z: 0 },   { x: 0, y: 0.12, z: 0 });
+
+        // Left & Right Legs (Thigh -> Calf -> Foot)
+        const rThigh = this.addBonePart('ValveBiped.Bip01_R_Thigh', { x: sx - 0.19, y: 1.42, z: sz }, { x: 0.14, y: 0.34, z: 0.14 }, 8, c.armor);
+        const rCalf  = this.addBonePart('ValveBiped.Bip01_R_Calf',  { x: sx - 0.19, y: 0.72, z: sz }, { x: 0.12, y: 0.34, z: 0.12 }, 6, c.limb);
+        const rFoot  = this.addBonePart('ValveBiped.Bip01_R_Foot',  { x: sx - 0.19, y: 0.22, z: sz + 0.08 }, { x: 0.13, y: 0.10, z: 0.22 }, 4, c.armor);
+
+        this.connectBones(pelvis, rThigh, { x: -0.19, y: -0.18, z: 0 }, { x: 0, y: 0.34, z: 0 });
+        this.connectBones(rThigh, rCalf,  { x: 0, y: -0.35, z: 0 },     { x: 0, y: 0.34, z: 0 });
+        this.connectBones(rCalf,  rFoot,  { x: 0, y: -0.34, z: 0 },     { x: 0, y: 0.10, z: -0.06 });
+
+        const lThigh = this.addBonePart('ValveBiped.Bip01_L_Thigh', { x: sx + 0.19, y: 1.42, z: sz }, { x: 0.14, y: 0.34, z: 0.14 }, 8, c.armor);
+        const lCalf  = this.addBonePart('ValveBiped.Bip01_L_Calf',  { x: sx + 0.19, y: 0.72, z: sz }, { x: 0.12, y: 0.34, z: 0.12 }, 6, c.limb);
+        const lFoot  = this.addBonePart('ValveBiped.Bip01_L_Foot',  { x: sx + 0.19, y: 0.22, z: sz + 0.08 }, { x: 0.13, y: 0.10, z: 0.22 }, 4, c.armor);
+
+        this.connectBones(pelvis, lThigh, { x: 0.19, y: -0.18, z: 0 }, { x: 0, y: 0.34, z: 0 });
+        this.connectBones(lThigh, lCalf,  { x: 0, y: -0.35, z: 0 },    { x: 0, y: 0.34, z: 0 });
+        this.connectBones(lCalf,  lFoot,  { x: 0, y: -0.34, z: 0 },    { x: 0, y: 0.10, z: -0.06 });
+
+        this.attachFingersAndVisor();
+      }
+
+      destroy() {
+        this.constraints.forEach(c => world.removeConstraint(c));
+        this.boneList.forEach(b => {
+          world.removeBody(b.body);
+          scene.remove(b.mesh);
+        });
+      }
+
+      getPosition() {
+        const p = this.bones['ValveBiped.Bip01_Pelvis'].body.position;
+        return new THREE.Vector3(p.x, p.y, p.z);
+      }
+
+      applyRagdollImpulse(impulseVec, hitPos, damage, stunSeconds = 0) {
+        this.hp = Math.max(0, this.hp - damage);
+        this.hitFlash = 0.22;
+        if (stunSeconds > 0) {
+          this.knockdownTimer = Math.max(this.knockdownTimer, stunSeconds);
+        }
+
+        // Apply physical impulse across spine, head, and limbs
+        this.boneList.forEach(part => {
+          const dist = part.body.position.distanceTo(new CANNON.Vec3(hitPos.x, hitPos.y, hitPos.z));
+          const falloff = Math.max(0.25, 1.35 - dist * 0.45);
+          part.body.applyImpulse(
+            new CANNON.Vec3(impulseVec.x * falloff, impulseVec.y * falloff, impulseVec.z * falloff),
+            part.body.position
+          );
+        });
+      }
+
+      triggerPlayerStrike(type) {
+        if (!this.isPlayer || this.hp <= 0) return;
+        const forward = new THREE.Vector3(-Math.sin(GAME.yaw), 0, -Math.cos(GAME.yaw)).normalize();
+        const right = new THREE.Vector3(Math.cos(GAME.yaw), 0, -Math.sin(GAME.yaw)).normalize();
+
+        if (type === 'left') {
+          this.activePunchHand = 'L';
+          this.punchProgress = 0.26;
+          this.fingerCurlL = 1.0;
+          const handBody = this.bones['ValveBiped.Bip01_L_Hand'].body;
+          const foreBody = this.bones['ValveBiped.Bip01_L_Forearm'].body;
+          const thrust = forward.clone().multiplyScalar(145).add(right.clone().multiplyScalar(15));
+          handBody.applyImpulse(new CANNON.Vec3(thrust.x, 32, thrust.z), handBody.position);
+          foreBody.applyImpulse(new CANNON.Vec3(thrust.x * 0.6, 20, thrust.z * 0.6), foreBody.position);
+        } else if (type === 'right') {
+          this.activePunchHand = 'R';
+          this.punchProgress = 0.30;
+          this.fingerCurlR = 1.0;
+          const handBody = this.bones['ValveBiped.Bip01_R_Hand'].body;
+          const foreBody = this.bones['ValveBiped.Bip01_R_Forearm'].body;
+          const thrust = forward.clone().multiplyScalar(175).add(right.clone().multiplyScalar(-28));
+          handBody.applyImpulse(new CANNON.Vec3(thrust.x, 42, thrust.z), handBody.position);
+          foreBody.applyImpulse(new CANNON.Vec3(thrust.x * 0.65, 25, thrust.z * 0.65), foreBody.position);
+        } else if (type === 'blast') {
+          this.activePunchHand = 'BOTH';
+          this.punchProgress = 0.32;
+          this.fingerCurlL = 0.0;
+          this.fingerCurlR = 0.0;
+          ['L', 'R'].forEach(side => {
+            const handBody = this.bones[`ValveBiped.Bip01_${side}_Hand`].body;
+            handBody.applyImpulse(new CANNON.Vec3(forward.x * 130, 35, forward.z * 130), handBody.position);
+          });
+        }
+      }
+
+      updateActiveRagdoll(dt) {
+        const pelvis = this.bones['ValveBiped.Bip01_Pelvis'].body;
+        const spine2 = this.bones['ValveBiped.Bip01_Spine2'].body;
+        const head   = this.bones['ValveBiped.Bip01_Head1'].body;
+        const rHand  = this.bones['ValveBiped.Bip01_R_Hand'].body;
+        const lHand  = this.bones['ValveBiped.Bip01_L_Hand'].body;
+        const rFoot  = this.bones['ValveBiped.Bip01_R_Foot'].body;
+        const lFoot  = this.bones['ValveBiped.Bip01_L_Foot'].body;
+
+        if (this.knockdownTimer > 0) this.knockdownTimer -= dt;
+        if (this.attackCooldown > 0) this.attackCooldown -= dt;
+        if (this.punchProgress > 0) {
+          this.punchProgress -= dt;
+          if (this.punchProgress <= 0) {
+            this.activePunchHand = null;
+            this.fingerCurlL = 0.35;
+            this.fingerCurlR = 0.35;
+          }
+        }
+
+        const isAlive = this.hp > 0;
+        const isStanding = isAlive && this.knockdownTimer <= 0;
+
+        if (isStanding) {
+          if (this.isPlayer) {
+            // Player 3rd-Person Procedural Active Ragdoll Locomotion
+            this.facingYaw = GAME.yaw + Math.PI;
+            const forward = new THREE.Vector3(-Math.sin(GAME.yaw), 0, -Math.cos(GAME.yaw)).normalize();
+            const right = new THREE.Vector3(Math.cos(GAME.yaw), 0, -Math.sin(GAME.yaw)).normalize();
+
+            const moveVec = new THREE.Vector3()
+              .addScaledVector(forward, GAME.moveInput.z)
+              .addScaledVector(right, GAME.moveInput.x);
+
+            const speed = moveVec.length();
+            if (speed > 0.05) {
+              moveVec.normalize();
+              GAME.playerAnchorPos.addScaledVector(moveVec, 6.2 * dt);
+              this.walkCycle += dt * 11;
+            } else {
+              this.walkCycle += dt * 2.2;
+            }
+
+            // Clamp inside arena radius
+            const rDist = Math.hypot(GAME.playerAnchorPos.x, GAME.playerAnchorPos.z);
+            if (rDist > arenaRadius - 1.3) {
+              const s = (arenaRadius - 1.3) / rDist;
+              GAME.playerAnchorPos.x *= s;
+              GAME.playerAnchorPos.z *= s;
+            }
+
+            // Spring pelvis toward playerAnchorPos
+            const bob = Math.abs(Math.sin(this.walkCycle)) * (speed > 0.05 ? 0.12 : 0.03);
+            const targetPelvis = new CANNON.Vec3(GAME.playerAnchorPos.x, 1.92 + bob, GAME.playerAnchorPos.z);
+            const pull = targetPelvis.vsub(pelvis.position);
+            pelvis.velocity.x = pull.x * 11;
+            pelvis.velocity.z = pull.z * 11;
+            pelvis.velocity.y += (targetPelvis.y - pelvis.position.y) * 28 * dt;
+
+            // Keep spine & head upright and aligned with camera yaw
+            spine2.velocity.y += (2.56 + bob - spine2.position.y) * 32 * dt;
+            head.velocity.y += (3.18 + bob - head.position.y) * 35 * dt;
+
+            const desiredQuat = new CANNON.Quaternion();
+            desiredQuat.setFromEuler(0, this.facingYaw, 0);
+            slerpCannonQuat(pelvis.quaternion, desiredQuat, 0.25);
+            slerpCannonQuat(spine2.quaternion, desiredQuat, 0.25);
+            slerpCannonQuat(head.quaternion, desiredQuat, 0.25);
+
+            // Procedural Foot Step Swing
+            if (speed > 0.05) {
+              const stride = Math.sin(this.walkCycle) * 0.35;
+              rFoot.applyForce(new CANNON.Vec3(forward.x * stride * 90, 0, forward.z * stride * 90), rFoot.position);
+              lFoot.applyForce(new CANNON.Vec3(-forward.x * stride * 90, 0, -forward.z * stride * 90), lFoot.position);
+            }
+
+            // Guard Pose when blocking
+            if (GAME.isBlocking) {
+              this.fingerCurlL = 0.95;
+              this.fingerCurlR = 0.95;
+              const guardL = new CANNON.Vec3(
+                spine2.position.x + forward.x * 0.55 - right.x * 0.24,
+                spine2.position.y + 0.35,
+                spine2.position.z + forward.z * 0.55 - right.z * 0.24
+              );
+              const guardR = new CANNON.Vec3(
+                spine2.position.x + forward.x * 0.55 + right.x * 0.24,
+                spine2.position.y + 0.35,
+                spine2.position.z + forward.z * 0.55 + right.z * 0.24
+              );
+              lHand.velocity.x += (guardL.x - lHand.position.x) * 22;
+              lHand.velocity.y += (guardL.y - lHand.position.y) * 22;
+              lHand.velocity.z += (guardL.z - lHand.position.z) * 22;
+              rHand.velocity.x += (guardR.x - rHand.position.x) * 22;
+              rHand.velocity.y += (guardR.y - rHand.position.y) * 22;
+              rHand.velocity.z += (guardR.z - rHand.position.z) * 22;
+            }
+          } else {
+            // AI Enemy Procedural ValveBiped Combatant
+            const pPos = playerRagdoll ? playerRagdoll.getPosition() : GAME.playerAnchorPos;
+            const myPos = this.getPosition();
+            const toPlayer = new THREE.Vector3(pPos.x - myPos.x, 0, pPos.z - myPos.z);
+            const dist = toPlayer.length();
+            const dir = dist > 0.001 ? toPlayer.clone().normalize() : new THREE.Vector3(0, 0, 1);
+            const flankAngle = (this.id === 0 ? 0.55 : -0.55);
+            const flankDir = new THREE.Vector3(
+              dir.x * Math.cos(flankAngle) - dir.z * Math.sin(flankAngle),
+              0,
+              dir.x * Math.sin(flankAngle) + dir.z * Math.cos(flankAngle)
+            );
+
+            this.facingYaw = Math.atan2(dir.x, dir.z);
+            this.walkCycle += dt * 8.5;
+            const bob = Math.abs(Math.sin(this.walkCycle)) * 0.09;
+
+            // Upright balance springs
+            pelvis.velocity.y += (1.92 + bob - pelvis.position.y) * 34 * dt;
+            spine2.velocity.y += (2.56 + bob - spine2.position.y) * 36 * dt;
+            head.velocity.y   += (3.18 + bob - head.position.y) * 38 * dt;
+
+            const desiredQuat = new CANNON.Quaternion();
+            desiredQuat.setFromEuler(0, this.facingYaw, 0);
+            slerpCannonQuat(pelvis.quaternion, desiredQuat, 0.2);
+            slerpCannonQuat(spine2.quaternion, desiredQuat, 0.2);
+            slerpCannonQuat(head.quaternion, desiredQuat, 0.2);
+
+            // Approach & Flank
+            if (dist > 2.35) {
+              const moveSpeed = 3.4 + GAME.wave * 0.25;
+              pelvis.velocity.x = flankDir.x * moveSpeed;
+              pelvis.velocity.z = flankDir.z * moveSpeed;
+              const stride = Math.sin(this.walkCycle) * 0.32;
+              rFoot.applyForce(new CANNON.Vec3(dir.x * stride * 80, 0, dir.z * stride * 80), rFoot.position);
+              lFoot.applyForce(new CANNON.Vec3(-dir.x * stride * 80, 0, -dir.z * stride * 80), lFoot.position);
+            } else {
+              pelvis.velocity.x *= 0.85;
+              pelvis.velocity.z *= 0.85;
+              // Telegraphed AI Punch
+              if (this.attackCooldown <= 0 && this.windupTimer <= 0 && !GAME.roundOver) {
+                this.windupTimer = 0.42;
+                this.activePunchHand = Math.random() > 0.5 ? 'R' : 'L';
+              }
+            }
+
+            if (this.windupTimer > 0) {
+              this.windupTimer -= dt;
+              const punchBody = this.activePunchHand === 'R' ? rHand : lHand;
+              if (this.windupTimer > 0.14) {
+                // Pull back fist
+                punchBody.applyForce(new CANNON.Vec3(-dir.x * 65, 35, -dir.z * 65), punchBody.position);
+              } else {
+                // Lunging strike
+                punchBody.applyImpulse(new CANNON.Vec3(dir.x * 38, 12, dir.z * 38), punchBody.position);
+              }
+
+              if (this.windupTimer <= 0) {
+                this.attackCooldown = 1.45;
+                this.activePunchHand = null;
+                if (dist < 2.85 && playerRagdoll && playerRagdoll.hp > 0) {
+                  if (GAME.isBlocking) {
+                    SFX.playBlock();
+                    setStatusText(`PARRIED ${this.name}'s punch with ValveBiped Guard!`);
+                    this.applyRagdollImpulse(dir.clone().multiplyScalar(-32), myPos, 4, 0.35);
+                  } else {
+                    SFX.playHit(false);
+                    const dmg = 8 + GAME.wave * 2;
+                    GAME.playerHP = Math.max(0, GAME.playerHP - dmg);
+                    GAME.screenShake = 0.25;
+                    playerRagdoll.applyRagdollImpulse(dir.clone().multiplyScalar(38), pPos, 0, 0);
+                    updateHUD();
+                    setStatusText(`${this.name} landed a ragdoll hit (-${dmg} HP)!`);
+                    if (GAME.playerHP <= 0) triggerRoundEnd(false);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Sync Three.js meshes & finger curls to Cannon.js physics bodies
+        for (let i = 0; i < this.boneList.length; i++) {
+          const part = this.boneList[i];
+          part.mesh.position.copy(part.body.position);
+          part.mesh.quaternion.copy(part.body.quaternion);
+
+          if (this.hitFlash > 0) {
+            part.mesh.material.emissive.setHex(0xffffff);
+            part.mesh.material.emissiveIntensity = 0.75;
+          } else {
+            part.mesh.material.emissive.setHex(
+              part.name.includes('Hand') || part.name.includes('Spine2') ? this.colors.accent : 0x000000
+            );
+            part.mesh.material.emissiveIntensity = part.name.includes('Hand') ? 0.35 : 0.15;
+          }
+        }
+        if (this.hitFlash > 0) this.hitFlash -= dt;
+
+        // Animate articulated ValveBiped fingers
+        ['L', 'R'].forEach(side => {
+          const curl = side === 'L' ? this.fingerCurlL : this.fingerCurlR;
+          this.fingerMeshes[side].forEach(f => {
+            if (f.isThumb) {
+              f.root.rotation.z = (side === 'R' ? -1 : 1) * (0.2 + curl * 0.75);
+            } else {
+              f.root.rotation.x = curl * 1.15;
+              f.mid.rotation.x = curl * 1.1;
+            }
+          });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 5. SPAWN & COMBAT INTERACTIONS (MELEE STRIKES & PALM SHOCKWAVES)
+    // =========================================================================
+    const shockwaves = [];
+
+    function spawnAllRagdolls() {
+      if (playerRagdoll) {
+        playerRagdoll.destroy();
+        playerRagdoll = null;
+      }
+      while (ragdollFighters.length > 0) {
+        ragdollFighters.pop().destroy();
+      }
+
+      GAME.playerHP = 100;
+      GAME.playerAnchorPos.set(0, 1.85, 8.5);
+      GAME.yaw = 0;
+      GAME.targetYaw = 0;
+      GAME.roundOver = false;
+
+      // Spawn Third-Person Player ValveBiped Ragdoll
+      playerRagdoll = new ValveBipedRagdoll(
+        99,
+        'PLAYER // BIPED-00',
+        new THREE.Vector3(0, 0, 8.5),
+        { armor: 0x1e293b, torso: 0x334155, limb: 0x94a3b8, accent: 0xfbbf24 },
+        true
+      );
+
+      // Spawn Enemy 1: Valve Biped Alpha
+      ragdollFighters.push(
+        new ValveBipedRagdoll(
+          0,
+          'BIPED-01',
+          new THREE.Vector3(-3.4, 0, -4.5),
+          { armor: 0x451a03, torso: 0x9a3412, limb: 0xfdba74, accent: 0xf97316 },
+          false
+        )
+      );
+
+      // Spawn Enemy 2: Valve Biped Beta
+      ragdollFighters.push(
+        new ValveBipedRagdoll(
+          1,
+          'BIPED-02',
+          new THREE.Vector3(3.4, 0, -4.5),
+          { armor: 0x082f49, torso: 0x075985, limb: 0x7dd3fc, accent: 0x22d3ee },
+          false
+        )
+      );
+
+      updateHUD();
+    }
+
+    function spawnShockwaveRing(origin, dir, colorHex) {
+      const geo = new THREE.RingGeometry(0.25, 0.55, 24);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(origin);
+      mesh.lookAt(origin.clone().add(dir));
+      scene.add(mesh);
+      shockwaves.push({ mesh, dir: dir.clone(), life: 0.45 });
+    }
+
+    function executePlayerAction(action) {
+      if (GAME.roundOver || !playerRagdoll) return;
+      SFX.init();
+
+      const pPos = playerRagdoll.getPosition();
+      const forward = new THREE.Vector3(-Math.sin(GAME.yaw), 0, -Math.cos(GAME.yaw)).normalize();
+
+      if (action === 'block') {
+        GAME.isBlocking = true;
+        GAME.blockTimer = 0.85;
+        SFX.playBlock();
+        setStatusText('ValveBiped Dual-Forearm Guard Raised!');
+        return;
+      }
+
+      playerRagdoll.triggerPlayerStrike(action);
+
+      if (action === 'left' || action === 'right') {
+        const isRight = action === 'right';
+        const reach = isRight ? 3.5 : 3.2;
+        const baseDmg = isRight ? 24 : 16;
+        const knockForce = isRight ? 92 : 62;
+        let hitAny = false;
+
+        ragdollFighters.forEach(enemy => {
+          if (enemy.hp <= 0) return;
+          const ePos = enemy.getPosition();
+          const toEnemy = ePos.clone().sub(pPos);
+          toEnemy.y = 0;
+          const dist = toEnemy.length();
+          if (dist <= reach) {
+            const angle = forward.angleTo(toEnemy.normalize());
+            if (angle < 1.15) {
+              hitAny = true;
+              const impulse = forward.clone().multiplyScalar(knockForce).add(new THREE.Vector3(0, isRight ? 36 : 22, 0));
+              enemy.applyRagdollImpulse(impulse, ePos, baseDmg, isRight ? 0.95 : 0.45);
+              spawnShockwaveRing(ePos.clone().add(new THREE.Vector3(0, 0.8, 0)), forward, isRight ? 0xef4444 : 0xfbbf24);
+              SFX.playHit(isRight);
+              GAME.screenShake = isRight ? 0.24 : 0.14;
+              setStatusText(`${isRight ? 'RIGHT HOOK' : 'LEFT JAB'} struck ${enemy.name} (-${baseDmg} HP)!`);
+            }
+          }
+        });
+
+        if (!hitAny) {
+          SFX.playWhoosh();
+          setStatusText(`${isRight ? 'Right Hook' : 'Left Jab'} — move closer with Eye/Move Pad!`);
+        }
+      } else if (action === 'blast') {
+        const origin = pPos.clone().add(new THREE.Vector3(0, 0.9, 0)).addScaledVector(forward, 0.8);
+        spawnShockwaveRing(origin, forward, 0x22d3ee);
+        SFX.playHit(true);
+        GAME.screenShake = 0.28;
+        let blasted = 0;
+
+        ragdollFighters.forEach(enemy => {
+          if (enemy.hp <= 0) return;
+          const ePos = enemy.getPosition();
+          const toEnemy = ePos.clone().sub(pPos);
+          toEnemy.y = 0;
+          const dist = toEnemy.length();
+          if (dist <= 6.8 && forward.angleTo(toEnemy.normalize()) < 0.95) {
+            blasted++;
+            const impulse = forward.clone().multiplyScalar(135).add(new THREE.Vector3(0, 52, 0));
+            enemy.applyRagdollImpulse(impulse, ePos, 22, 1.35);
+          }
+        });
+        setStatusText(blasted > 0 ? `TELEKINETIC PALM BLAST launched ${blasted} ValveBiped(s)!` : 'Palm Blast Shockwave fired!');
+      }
+
+      updateHUD();
+      checkVictoryCondition();
+    }
+
+    function checkVictoryCondition() {
+      if (GAME.roundOver) return;
+      const aliveEnemies = ragdollFighters.filter(e => e.hp > 0).length;
+      if (aliveEnemies === 0) {
+        triggerRoundEnd(true);
+      }
+    }
+
+    function triggerRoundEnd(playerWon) {
+      GAME.roundOver = true;
+      const banner = document.getElementById('round-banner');
+      const tag = document.getElementById('round-banner-tag');
+      const title = document.getElementById('round-banner-title');
+      const desc = document.getElementById('round-banner-desc');
+      const btn = document.getElementById('banner-next-btn');
+
+      if (playerWon) {
+        tag.textContent = `WAVE ${GAME.wave} CLEARED`;
+        title.textContent = 'DOUBLE KNOCKOUT!';
+        desc.textContent = 'Both procedural ValveBiped ragdoll combatants have been defeated.';
+        btn.textContent = `SPAWN WAVE ${GAME.wave + 1}`;
+        GAME.wave += 1;
+      } else {
+        tag.textContent = 'PLAYER RAGDOLL DOWN';
+        title.textContent = 'DEFEATED';
+        desc.textContent = 'Your ValveBiped fighter was knocked out. Reset the arena to fight again.';
+        btn.textContent = 'REMATCH ARENA';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function updateHUD() {
+      document.getElementById('player-hp-text').textContent = Math.ceil(GAME.playerHP);
+      document.getElementById('player-hp-bar').style.width = `${(GAME.playerHP / GAME.maxPlayerHP) * 100}%`;
+
+      ragdollFighters.forEach((enemy, idx) => {
+        const hpEl = document.getElementById(`enemy${idx}-hp-text`);
+        const barEl = document.getElementById(`enemy${idx}-hp-bar`);
+        if (hpEl && barEl) {
+          hpEl.textContent = Math.ceil(enemy.hp);
+          barEl.style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+        }
+      });
+    }
+
+    function setStatusText(msg) {
+      const el = document.getElementById('combat-status-text');
+      if (el) el.textContent = msg;
+    }
+
+    // =========================================================================
+    // 6. WEBCAM EYE-GAZE + DUAL HAND GESTURE TRACKING (MEDIAPIPE)
+    // =========================================================================
+    let mpHands = null;
+    let mpFaceMesh = null;
+    let sensorStream = null;
+    let sensorLoopId = null;
+    let lastGestureTime = 0;
+
+    async function toggleSensors() {
+      const btnLabel = document.getElementById('sensors-btn-label');
+      const pipCard = document.getElementById('pip-tracker-card');
+
+      if (GAME.sensorsEnabled) {
+        GAME.sensorsEnabled = false;
+        GAME.eyeGaze.active = false;
+        btnLabel.textContent = 'Eye + Hand Cam: OFF';
+        pipCard.classList.add('hidden');
+        if (sensorLoopId) cancelAnimationFrame(sensorLoopId);
+        if (sensorStream) {
+          sensorStream.getTracks().forEach(t => t.stop());
+          sensorStream = null;
+        }
+        setStatusText('Webcam tracking disabled — Touch / Swipe / Keyboard active.');
+        return;
+      }
+
+      try {
+        SFX.init();
+        const videoEl = document.getElementById('webcam-video');
+        sensorStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 320, height: 240, facingMode: 'user' },
+          audio: false
+        });
+        videoEl.srcObject = sensorStream;
+        await videoEl.play();
+
+        if (!mpHands && typeof Hands !== 'undefined') {
+          mpHands = new Hands({
+            locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mpHands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.55
+          });
+          mpHands.onResults(onHandResults);
+        }
+
+        if (!mpFaceMesh && typeof FaceMesh !== 'undefined') {
+          mpFaceMesh = new FaceMesh({
+            locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+          });
+          mpFaceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.55,
+            minTrackingConfidence: 0.55
+          });
+          mpFaceMesh.onResults(onFaceResults);
+        }
+
+        GAME.sensorsEnabled = true;
+        GAME.eyeGaze.active = true;
+        btnLabel.textContent = 'Eye + Hand Cam: ON';
+        pipCard.classList.remove('hidden');
+        setStatusText('Eye-Gaze FPS Movement & Dual-Hand Gesture Recognition LIVE!');
+
+        let frameTick = 0;
+        const processFrame = async () => {
+          if (!GAME.sensorsEnabled) return;
+          if (videoEl.readyState >= 2) {
+            frameTick++;
+            if (mpHands && frameTick % 2 === 0) await mpHands.send({ image: videoEl });
+            if (mpFaceMesh && frameTick % 2 === 1) await mpFaceMesh.send({ image: videoEl });
+          }
+          sensorLoopId = requestAnimationFrame(processFrame);
+        };
+        processFrame();
+      } catch (err) {
+        setStatusText('Camera unavailable — Use Touch Eye/Move Pad & Swipe Strikes!');
+      }
+    }
+
+    function onFaceResults(results) {
+      if (!GAME.sensorsEnabled || !results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) return;
+      const lm = results.multiFaceLandmarks[0];
+      // Nose tip (1) + Left/Right Eye Centers (33, 263) for stable head+eye gaze steering
+      const nose = lm[1];
+      const leftEye = lm[33];
+      const rightEye = lm[263];
+      const eyeMidX = (leftEye.x + rightEye.x) * 0.5;
+      const eyeMidY = (leftEye.y + rightEye.y) * 0.5;
+
+      // Mirror X because webcam is mirrored
+      const gazeX = THREE.MathUtils.clamp((0.5 - eyeMidX) * 3.4, -1, 1);
+      const gazeY = THREE.MathUtils.clamp((0.46 - eyeMidY) * 3.6, -1, 1);
+
+      GAME.eyeGaze.x = gazeX;
+      GAME.eyeGaze.y = gazeY;
+
+      // Steer camera yaw smoothly with horizontal eye gaze & walk forward/back with vertical gaze
+      if (Math.abs(gazeX) > 0.16) {
+        GAME.targetYaw -= gazeX * 0.045;
+      }
+      GAME.moveInput.z = Math.abs(gazeY) > 0.18 ? gazeY : 0;
+
+      const gazeBadge = document.getElementById('eye-gaze-badge');
+      const dirLabel = Math.abs(gazeX) > 0.25 ? (gazeX > 0 ? 'RIGHT' : 'LEFT') : (gazeY > 0.25 ? 'FWD' : 'CENTER');
+      if (gazeBadge) gazeBadge.textContent = `👁️ GAZE: ${dirLabel}`;
+
+      const gazeDot = document.getElementById('gaze-dot');
+      if (gazeDot) {
+        gazeDot.style.transform = `translate(${gazeX * 14}px, ${-gazeY * 14}px)`;
+      }
+    }
+
+    function onHandResults(results) {
+      const overlay = document.getElementById('tracker-overlay-canvas');
+      const ctx = overlay.getContext('2d');
+      overlay.width = 224;
+      overlay.height = 160;
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      const badge = document.getElementById('hand-pose-badge');
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        if (badge) badge.textContent = '✊ READY';
+        return;
+      }
+
+      let fistCount = 0;
+      let openPalmCount = 0;
+      let fistSide = 'right';
+
+      results.multiHandLandmarks.forEach((landmarks, idx) => {
+        // Draw skeletal hand dots on PiP monitor
+        ctx.fillStyle = '#fbbf24';
+        landmarks.forEach(pt => {
+          ctx.beginPath();
+          ctx.arc(pt.x * overlay.width, pt.y * overlay.height, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Count extended fingertips (8, 12, 16, 20) vs PIP joints (6, 10, 14, 18)
+        let extended = 0;
+        if (landmarks[8].y < landmarks[6].y) extended++;
+        if (landmarks[12].y < landmarks[10].y) extended++;
+        if (landmarks[16].y < landmarks[14].y) extended++;
+        if (landmarks[20].y < landmarks[18].y) extended++;
+
+        const wristX = landmarks[0].x;
+        if (extended <= 1) {
+          fistCount++;
+          fistSide = wristX > 0.5 ? 'left' : 'right';
+        } else if (extended >= 4) {
+          openPalmCount++;
+        }
+      });
+
+      const now = performance.now();
+      if (fistCount >= 2) {
+        if (badge) badge.textContent = '🛡️ GUARD';
+        if (!GAME.isBlocking) executePlayerAction('block');
+      } else if (fistCount === 1 && now - lastGestureTime > 480) {
+        lastGestureTime = now;
+        if (badge) badge.textContent = fistSide === 'left' ? '🤛 JAB' : '🤜 HOOK';
+        executePlayerAction(fistSide);
+      } else if (openPalmCount >= 1 && now - lastGestureTime > 650) {
+        lastGestureTime = now;
+        if (badge) badge.textContent = '✋ BLAST';
+        executePlayerAction('blast');
+      }
+    }
+
+    // =========================================================================
+    // 7. TOUCH JOYSTICK, ARENA SWIPE STRIKES & KEYBOARD CONTROLS
+    // =========================================================================
+    const joystickZone = document.getElementById('move-joystick-zone');
+    const joystickKnob = document.getElementById('move-joystick-knob');
+    let joystickTouchId = null;
+
+    function updateJoystickFromClient(clientX, clientY) {
+      const rect = joystickZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      GAME.moveInput.x = dx / maxR;
+      GAME.moveInput.z = -dy / maxR;
+    }
+
+    function resetJoystick() {
+      joystickTouchId = null;
+      joystickKnob.style.transform = 'translate(0px, 0px)';
+      GAME.moveInput.x = 0;
+      GAME.moveInput.z = 0;
+    }
+
+    joystickZone.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      SFX.init();
+      joystickTouchId = e.pointerId;
+      joystickZone.setPointerCapture(e.pointerId);
+      updateJoystickFromClient(e.clientX, e.clientY);
+    });
+    joystickZone.addEventListener('pointermove', e => {
+      if (e.pointerId === joystickTouchId) {
+        updateJoystickFromClient(e.clientX, e.clientY);
+      }
+    });
+    joystickZone.addEventListener('pointerup', e => {
+      if (e.pointerId === joystickTouchId) resetJoystick();
+    });
+    joystickZone.addEventListener('pointercancel', resetJoystick);
+
+    // Arena Swipe Trails & Camera Orbit / Gesture Strikes
+    const fxCanvas = document.getElementById('fx-overlay-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const swipePoints = [];
+    let arenaPointerId = null;
+    let pointerStart = null;
+    let lastPointerPos = null;
+
+    function resizeCanvases() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      SFX.init();
+      arenaPointerId = e.pointerId;
+      pointerStart = { x: e.clientX, y: e.clientY, time: performance.now() };
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+      swipePoints.push({ x: e.clientX, y: e.clientY, life: 1.0 });
+    });
+
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (e.pointerId !== arenaPointerId || !lastPointerPos) return;
+      const dx = e.clientX - lastPointerPos.x;
+      const dy = e.clientY - lastPointerPos.y;
+      GAME.targetYaw -= dx * 0.0055;
+      GAME.targetPitch = THREE.MathUtils.clamp(GAME.targetPitch + dy * 0.004, -0.15, 0.75);
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+      swipePoints.push({ x: e.clientX, y: e.clientY, life: 1.0 });
+    });
+
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (e.pointerId !== arenaPointerId || !pointerStart) return;
+      const totalDx = e.clientX - pointerStart.x;
+      const totalDy = e.clientY - pointerStart.y;
+      const elapsed = performance.now() - pointerStart.time;
+      const swipeDist = Math.hypot(totalDx, totalDy);
+
+      // Fast swipe across arena triggers directional ValveBiped strike
+      if (elapsed < 340 && swipeDist > 55) {
+        if (totalDy < -65 && Math.abs(totalDy) > Math.abs(totalDx)) {
+          executePlayerAction('blast');
+        } else if (totalDx < 0) {
+          executePlayerAction('right');
+        } else {
+          executePlayerAction('left');
+        }
+      }
+      arenaPointerId = null;
+      pointerStart = null;
+      lastPointerPos = null;
+    });
+
+    function renderSwipeTrails() {
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      if (swipePoints.length >= 2) {
+        fxCtx.save();
+        fxCtx.lineCap = 'round';
+        for (let i = 1; i < swipePoints.length; i++) {
+          const p0 = swipePoints[i - 1];
+          const p1 = swipePoints[i];
+          fxCtx.beginPath();
+          fxCtx.moveTo(p0.x, p0.y);
+          fxCtx.lineTo(p1.x, p1.y);
+          fxCtx.strokeStyle = '#fbbf24';
+          fxCtx.shadowColor = '#f59e0b';
+          fxCtx.shadowBlur = 14;
+          fxCtx.lineWidth = Math.max(2, p1.life * 8);
+          fxCtx.globalAlpha = p1.life;
+          fxCtx.stroke();
+        }
+        fxCtx.restore();
+      }
+      for (let i = swipePoints.length - 1; i >= 0; i--) {
+        swipePoints[i].life -= 0.06;
+        if (swipePoints[i].life <= 0) swipePoints.splice(i, 1);
+      }
+    }
+
+    // Button Bindings
+    document.getElementById('toggle-sensors-btn').addEventListener('click', toggleSensors);
+    document.getElementById('respawn-btn').addEventListener('click', () => {
+      document.getElementById('round-banner').classList.add('hidden');
+      spawnAllRagdolls();
+      setStatusText('Arena reset — 3rd-Person ValveBiped combatants spawned!');
+    });
+    document.getElementById('banner-next-btn').addEventListener('click', () => {
+      document.getElementById('round-banner').classList.add('hidden');
+      spawnAllRagdolls();
+    });
+
+    document.getElementById('btn-left-jab').addEventListener('click', () => executePlayerAction('left'));
+    document.getElementById('btn-right-hook').addEventListener('click', () => executePlayerAction('right'));
+    document.getElementById('btn-force-push').addEventListener('click', () => executePlayerAction('blast'));
+    document.getElementById('btn-block-guard').addEventListener('click', () => executePlayerAction('block'));
+
+    document.getElementById('btn-turn-left').addEventListener('click', () => { GAME.targetYaw += 0.45; });
+    document.getElementById('btn-turn-right').addEventListener('click', () => { GAME.targetYaw -= 0.45; });
+    document.getElementById('btn-dash').addEventListener('click', () => {
+      const forward = new THREE.Vector3(-Math.sin(GAME.yaw), 0, -Math.cos(GAME.yaw)).normalize();
+      GAME.playerAnchorPos.addScaledVector(forward, 2.6);
+      SFX.playWhoosh();
+    });
+
+    // Desktop Keyboard Support (WASD + Q/E/F/Space)
+    const keysDown = {};
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      keysDown[k] = true;
+      if (k === 'q') executePlayerAction('left');
+      if (k === 'e') executePlayerAction('right');
+      if (k === 'f') executePlayerAction('blast');
+      if (k === ' ') executePlayerAction('block');
+    });
+    window.addEventListener('keyup', e => {
+      keysDown[e.key.toLowerCase()] = false;
+    });
+
+    function applyKeyboardInput() {
+      if (joystickTouchId !== null || GAME.eyeGaze.active) return;
+      let kx = 0;
+      let kz = 0;
+      if (keysDown['w'] || keysDown['arrowup']) kz += 1;
+      if (keysDown['s'] || keysDown['arrowdown']) kz -= 1;
+      if (keysDown['a'] || keysDown['arrowleft']) kx -= 1;
+      if (keysDown['d'] || keysDown['arrowright']) kx += 1;
+      GAME.moveInput.x = kx;
+      GAME.moveInput.z = kz;
+    }
+
+    // =========================================================================
+    // 8. MAIN SIMULATION & 3RD-PERSON CAMERA LOOP
+    // =========================================================================
+    function updateThirdPersonCamera() {
+      GAME.yaw = THREE.MathUtils.lerp(GAME.yaw, GAME.targetYaw, 0.16);
+      GAME.pitch = THREE.MathUtils.lerp(GAME.pitch, GAME.targetPitch, 0.16);
+
+      const targetPos = playerRagdoll ? playerRagdoll.getPosition() : GAME.playerAnchorPos;
+      const forward = new THREE.Vector3(-Math.sin(GAME.yaw), 0, -Math.cos(GAME.yaw)).normalize();
+      const right = new THREE.Vector3(Math.cos(GAME.yaw), 0, -Math.sin(GAME.yaw)).normalize();
+
+      // Over-the-right-shoulder 3rd-person camera framing
+      const camOffset = new THREE.Vector3()
+        .addScaledVector(forward, -4.4)
+        .addScaledVector(right, 0.85)
+        .add(new THREE.Vector3(0, 1.55 + Math.sin(GAME.pitch) * 1.4, 0));
+
+      camera.position.copy(targetPos).add(camOffset);
+
+      if (GAME.screenShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * GAME.screenShake;
+        camera.position.y += (Math.random() - 0.5) * GAME.screenShake;
+        GAME.screenShake = Math.max(0, GAME.screenShake - 0.018);
+      }
+
+      const lookAtPoint = targetPos.clone()
+        .add(new THREE.Vector3(0, 0.85, 0))
+        .addScaledVector(forward, 3.2);
+      camera.lookAt(lookAtPoint);
+    }
+
+    let lastTime = performance.now();
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (GAME.blockTimer > 0) {
+        GAME.blockTimer -= dt;
+        if (GAME.blockTimer <= 0) GAME.isBlocking = false;
+      }
+
+      applyKeyboardInput();
+      world.step(1 / 60, dt, 3);
+
+      if (playerRagdoll) playerRagdoll.updateActiveRagdoll(dt);
+      for (let i = 0; i < ragdollFighters.length; i++) {
+        ragdollFighters[i].updateActiveRagdoll(dt);
+      }
+
+      // Animate telekinetic shockwaves
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        sw.mesh.position.addScaledVector(sw.dir, 14 * dt);
+        sw.mesh.scale.addScalar(6.5 * dt);
+        sw.mesh.material.opacity = Math.max(0, sw.life * 2);
+        if (sw.life <= 0) {
+          scene.remove(sw.mesh);
+          shockwaves.splice(i, 1);
+        }
+      }
+
+      updateThirdPersonCamera();
+      renderSwipeTrails();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      spawnAllRagdolls();
+      animate();
+    };
+  </script>
+</body>
+</html>

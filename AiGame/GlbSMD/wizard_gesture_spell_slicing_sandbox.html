@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Arcane Slicer — WebGL Wizard Gesture & Sandbox Simulator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter & Cinzel for arcane headers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Tone.js for procedural arcane sound effects (no external URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- MediaPipe Hands & Camera Utils for real webcam gesture detection -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1120;
+    }
+    .font-arcane {
+      font-family: 'Cinzel', serif;
+    }
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+    #gesture-trail-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 5;
+      pointer-events: none;
+    }
+    /* Custom scrollbar for Sandbox Editor drawer */
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(251, 191, 36, 0.5);
+      border-radius: 9999px;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 15px rgba(251, 191, 36, 0.35); }
+      50% { box-shadow: 0 0 28px rgba(251, 191, 36, 0.75); }
+    }
+    .spell-btn-glow {
+      animation: pulseGlow 2.4s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="webgl-container"></div>
+
+  <!-- 2D Overlay Canvas for Rune Drawing & Finger Trail Feedback -->
+  <canvas id="gesture-trail-canvas"></canvas>
+
+  <!-- Top Bar: Spell Orb Bar, Gesture Status & Editor Toggle -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Elemental Spell Orbs + Title -->
+    <div class="flex items-center gap-2 bg-slate-950/70 backdrop-blur-md border border-amber-400/30 rounded-2xl px-3 py-2 shadow-xl pointer-events-auto">
+      <div class="flex items-center gap-1.5" id="orb-bar">
+        <button data-element="solar" class="orb-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-amber-300 via-orange-500 to-red-600 border-2 border-white shadow-md scale-110 transition-transform" title="Solar Cleave (Golden Arc)"></button>
+        <button data-element="aether" class="orb-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-cyan-300 via-blue-500 to-indigo-700 border border-white/40 opacity-80 hover:opacity-100 transition-transform" title="Aether Rift (Spatial Cut)"></button>
+        <button data-element="verdant" class="orb-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-emerald-300 via-green-500 to-teal-800 border border-white/40 opacity-80 hover:opacity-100 transition-transform" title="Terra Shear (Earth Slice)"></button>
+        <button data-element="void" class="orb-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-fuchsia-300 via-purple-600 to-slate-900 border border-white/40 opacity-80 hover:opacity-100 transition-transform" title="Void Severance (Gravity Collapse)"></button>
+      </div>
+      <div class="h-5 w-px bg-slate-700 mx-1"></div>
+      <div class="hidden sm:block">
+        <h1 class="font-arcane text-xs sm:text-sm font-extrabold tracking-wider text-amber-300 leading-none">ARCANE SLICER</h1>
+        <p id="active-spell-label" class="text-[10px] text-slate-300 font-medium mt-0.5">Solar Cleave • Ready</p>
+      </div>
+    </div>
+
+    <!-- Center: Live Gesture / Action Toast Banner -->
+    <div id="gesture-status-pill" class="bg-slate-950/75 backdrop-blur-md border border-slate-700/70 rounded-full px-3.5 py-1.5 text-xs font-medium text-amber-200 shadow-lg flex items-center gap-2 pointer-events-auto">
+      <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+      <span id="gesture-status-text">Swipe screen, use touch buttons, or enable Hand Cam</span>
+    </div>
+
+    <!-- Right: Camera Gesture Toggle + Sandbox Editor Drawer Toggle -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="toggle-cam-btn" class="flex items-center gap-1.5 bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-cyan-400/40 text-cyan-200 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg transition">
+        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="cam-btn-label">Hand Cam: OFF</span>
+      </button>
+
+      <button id="toggle-editor-btn" class="flex items-center gap-1.5 bg-amber-500/90 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-xl px-3 py-2 text-xs font-bold shadow-lg transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span>Sandbox Editor</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Picture-in-Picture Hand Tracking Monitor (Shown when Hand Cam is active or in simulated skeleton mode) -->
+  <div id="pip-camera-box" class="fixed left-3 sm:left-4 bottom-36 sm:bottom-32 z-20 w-36 h-28 sm:w-48 sm:h-36 rounded-2xl overflow-hidden bg-slate-950/90 border-2 border-amber-400/50 shadow-2xl hidden">
+    <video id="webcam-video" class="w-full h-full object-cover scale-x-[-1]" playsinline muted></video>
+    <canvas id="hand-skeleton-canvas" class="absolute inset-0 w-full h-full scale-x-[-1] pointer-events-none"></canvas>
+    <div class="absolute top-1.5 left-2 bg-slate-950/80 px-2 py-0.5 rounded-md text-[10px] font-semibold text-amber-300 border border-amber-400/30">
+      <span id="detected-gesture-badge">Scanning Hand...</span>
+    </div>
+  </div>
+
+  <!-- Collapsible Sandbox Editor Panel (Right Drawer) -->
+  <aside id="sandbox-editor-drawer" class="fixed top-16 right-3 sm:right-4 bottom-32 sm:bottom-28 z-30 w-72 sm:w-80 bg-slate-950/85 backdrop-blur-xl border border-amber-400/30 rounded-2xl p-4 shadow-2xl overflow-y-auto transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+      <div>
+        <h2 class="font-arcane text-sm font-bold text-amber-300">SANDBOX WORLD EDITOR</h2>
+        <p class="text-[11px] text-slate-400">Modify terrain, buildings & spell physics</p>
+      </div>
+      <button id="close-editor-btn" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="space-y-4 mt-3 text-xs">
+      <!-- World Reset / Spawn Actions -->
+      <div>
+        <label class="block text-slate-300 font-semibold mb-1.5">World & Architecture</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-rebuild-all" class="bg-emerald-600/80 hover:bg-emerald-500 text-white font-semibold py-2 px-2.5 rounded-xl transition active:scale-95">
+            Rebuild Village
+          </button>
+          <button id="btn-spawn-tower" class="bg-indigo-600/80 hover:bg-indigo-500 text-white font-semibold py-2 px-2.5 rounded-xl transition active:scale-95">
+            + Spawn Tower
+          </button>
+          <button id="btn-spawn-hill" class="bg-amber-600/80 hover:bg-amber-500 text-white font-semibold py-2 px-2.5 rounded-xl transition active:scale-95">
+            + Raise Hill
+          </button>
+          <button id="btn-clear-debris" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2 px-2.5 rounded-xl transition active:scale-95">
+            Clear Rubble
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera / Viewpoint Presets -->
+      <div>
+        <label class="block text-slate-300 font-semibold mb-1.5">Camera Vantage Point</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-cam="village" class="cam-preset-btn bg-amber-500/20 border border-amber-400 text-amber-200 py-1.5 rounded-lg font-medium">Village</button>
+          <button data-cam="windmill" class="cam-preset-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg font-medium">Windmill</button>
+          <button data-cam="hill" class="cam-preset-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg font-medium">High Ridge</button>
+        </div>
+      </div>
+
+      <!-- Spell Parameters -->
+      <div class="space-y-2.5 pt-2 border-t border-slate-800">
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Slice Impulse Force</span>
+            <span id="val-force" class="text-amber-300 font-mono">1.2x</span>
+          </div>
+          <input id="slider-force" type="range" min="0.4" max="2.5" step="0.1" value="1.2" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Rune Circle Scale</span>
+            <span id="val-rune-size" class="text-amber-300 font-mono">1.0x</span>
+          </div>
+          <input id="slider-rune-size" type="range" min="0.6" max="1.6" step="0.1" value="1.0" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Gravity Strength</span>
+            <span id="val-gravity" class="text-amber-300 font-mono">-18</span>
+          </div>
+          <input id="slider-gravity" type="range" min="-35" max="-5" step="1" value="-18" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Time of Day (Sun)</span>
+            <span id="val-sun" class="text-amber-300 font-mono">Daylight</span>
+          </div>
+          <input id="slider-sun" type="range" min="0" max="100" step="1" value="72" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- Gesture Guide -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-300">
+        <div class="font-bold text-amber-300">Wizard Gesture Controls:</div>
+        <div>• <span class="text-white font-medium">Open Palm (5 fingers):</span> Summon & Aim Rune</div>
+        <div>• <span class="text-white font-medium">Pinch / Fist / Swipe:</span> Release Slicing Arc</div>
+        <div>• <span class="text-white font-medium">Touch / Mouse Drag:</span> Draw custom cut angle</div>
+        <div>• <span class="text-white font-medium">2-Finger Drag / Right-Drag:</span> Orbit Camera</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile & Desktop Bottom Spell-Cast Touch Control Dock -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-col items-center gap-2 pointer-events-none">
+    <!-- Camera Look / Pan Touch Pad Hint & Quick Turn Buttons for Mobile -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="turn-left-btn" class="bg-slate-950/75 hover:bg-slate-900 active:scale-90 backdrop-blur-md border border-slate-700 text-slate-200 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-lg flex items-center gap-1">
+        <span>↺ Turn Left</span>
+      </button>
+      <button id="charge-rune-btn" class="bg-slate-950/80 hover:bg-slate-900 active:scale-95 backdrop-blur-md border border-amber-400/50 text-amber-200 rounded-full px-4 py-1.5 text-xs font-semibold shadow-lg">
+        ✋ Hold to Aim Rune
+      </button>
+      <button id="turn-right-btn" class="bg-slate-950/75 hover:bg-slate-900 active:scale-90 backdrop-blur-md border border-slate-700 text-slate-200 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-lg flex items-center gap-1">
+        <span>Turn Right ↻</span>
+      </button>
+    </div>
+
+    <!-- Primary Spell-Cutting Action Buttons -->
+    <div class="grid grid-cols-4 gap-2 sm:gap-3 w-full max-w-xl bg-slate-950/80 backdrop-blur-xl border border-amber-400/30 p-2 sm:p-2.5 rounded-2xl shadow-2xl pointer-events-auto">
+      <!-- Horizontal Terrain & Tower Cleave -->
+      <button id="spell-horiz-btn" class="spell-btn-glow flex flex-col items-center justify-center bg-gradient-to-b from-amber-500/30 to-amber-700/40 hover:from-amber-500/45 hover:to-amber-700/55 active:scale-95 border border-amber-400/70 rounded-xl py-2.5 px-1 text-center transition">
+        <span class="text-lg sm:text-xl leading-none mb-1">⚡</span>
+        <span class="text-[11px] sm:text-xs font-bold text-amber-200 leading-tight">Horizon Cut</span>
+        <span class="text-[9px] text-amber-300/80 hidden sm:block">Flat Plane Slice</span>
+      </button>
+
+      <!-- Diagonal Building & Hill Shear -->
+      <button id="spell-diag-btn" class="flex flex-col items-center justify-center bg-gradient-to-b from-orange-500/25 to-red-800/35 hover:from-orange-500/40 hover:to-red-800/50 active:scale-95 border border-orange-400/60 rounded-xl py-2.5 px-1 text-center transition">
+        <span class="text-lg sm:text-xl leading-none mb-1">🗡️</span>
+        <span class="text-[11px] sm:text-xs font-bold text-orange-200 leading-tight">Diagonal Slash</span>
+        <span class="text-[9px] text-orange-300/80 hidden sm:block">45° Shear Cleave</span>
+      </button>
+
+      <!-- Vertical Twin-Split -->
+      <button id="spell-vert-btn" class="flex flex-col items-center justify-center bg-gradient-to-b from-cyan-500/25 to-blue-800/35 hover:from-cyan-500/40 hover:to-blue-800/50 active:scale-95 border border-cyan-400/60 rounded-xl py-2.5 px-1 text-center transition">
+        <span class="text-lg sm:text-xl leading-none mb-1">🌀</span>
+        <span class="text-[11px] sm:text-xs font-bold text-cyan-200 leading-tight">Vertical Rift</span>
+        <span class="text-[9px] text-cyan-300/80 hidden sm:block">Split Structures</span>
+      </button>
+
+      <!-- Gravity Uplift / Telekinesis Toss -->
+      <button id="spell-nova-btn" class="flex flex-col items-center justify-center bg-gradient-to-b from-purple-500/25 to-fuchsia-900/35 hover:from-purple-500/40 hover:to-fuchsia-900/50 active:scale-95 border border-purple-400/60 rounded-xl py-2.5 px-1 text-center transition">
+        <span class="text-lg sm:text-xl leading-none mb-1">✨</span>
+        <span class="text-[11px] sm:text-xs font-bold text-purple-200 leading-tight">Arcane Nova</span>
+        <span class="text-[9px] text-purple-300/80 hidden sm:block">Triple Cross-Cut</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ARCANE SLICER — WebGL Wizard Gesture & Sandbox Simulator
+     * --------------------------------------------------------
+     * Features:
+     * 1. First-person articulated 3D Wizard Hand with glowing fingertips, dynamic rune ring, and energy slash arcs.
+     * 2. True 3D Triangle-Plane Mesh Slicing (CSG clipping) for both Medieval Buildings (towers, cottages,
+     *    windmills, arches) and Layered Rolling Terrain Hills! Sliced upper sections detach and tumble with rigid-body
+     *    gravity & ground bounce physics.
+     * 3. Dual-mode Gesture Detection:
+     *    - Real Webcam Hand Tracking via MediaPipe Hands (detects Open Palm to summon/aim rune & Fist/Pinch/Swipe to slice).
+     *    - Touch & Mouse Rune-Tracing + Mobile Spell Touch Buttons for instant mobile/desktop playability.
+     * 4. Procedural Arcane Audio via Tone.js (chimes, whooshes, stone/earth cleavage).
+     */
+
+    // =========================================================================
+    // 1. GLOBAL STATE & CONFIGURATION
+    // =========================================================================
+    const CONFIG = {
+      element: 'solar',
+      elements: {
+        solar:   { name: 'Solar Cleave',    primary: 0xffb703, secondary: 0xff6b00, glow: '#fbbf24' },
+        aether:  { name: 'Aether Rift',     primary: 0x38bdf8, secondary: 0x6366f1, glow: '#38bdf8' },
+        verdant: { name: 'Terra Shear',     primary: 0x34d399, secondary: 0x059669, glow: '#34d399' },
+        void:    { name: 'Void Severance',  primary: 0xe879f9, secondary: 0x9333ea, glow: '#e879f9' }
+      },
+      sliceForce: 1.2,
+      runeScale: 1.0,
+      gravity: -18,
+      sunLevel: 72,
+      cameraYaw: 0.0,
+      cameraPitch: -0.06,
+      targetYaw: 0.0,
+      targetPitch: -0.06,
+      isAimingRune: false,
+      aimScreenPos: { x: 0, y: 0 }, // normalized -1..1
+      handCamActive: false
+    };
+
+    // Audio Synthesizer Setup (Tone.js)
+    const AudioEngine = {
+      initialized: false,
+      synth: null,
+      noise: null,
+      filter: null,
+      init() {
+        if (this.initialized || typeof Tone === 'undefined') return;
+        try {
+          Tone.start();
+          this.synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.02, decay: 0.3, sustain: 0.1, release: 0.8 }
+          }).toDestination();
+          this.synth.volume.value = -10;
+
+          this.filter = new Tone.Filter(900, 'bandpass').toDestination();
+          this.noise = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.01, decay: 0.35, sustain: 0, release: 0.2 }
+          }).connect(this.filter);
+          this.noise.volume.value = -8;
+          this.initialized = true;
+        } catch (e) {
+          // Graceful fallback if audio blocked
+        }
+      },
+      playSummon() {
+        this.init();
+        if (!this.initialized) return;
+        const notes = CONFIG.element === 'solar' ? ['E5', 'B5'] :
+                      CONFIG.element === 'aether' ? ['F#5', 'C#6'] :
+                      CONFIG.element === 'verdant' ? ['D5', 'A5'] : ['Eb5', 'Bb5'];
+        this.synth.triggerAttackRelease(notes, '16n');
+      },
+      playSlice(cutCount = 1) {
+        this.init();
+        if (!this.initialized) return;
+        this.noise.triggerAttackRelease('8n');
+        if (cutCount > 0) {
+          this.synth.triggerAttackRelease(['C3', 'G3', 'D4'], '8n');
+        } else {
+          this.synth.triggerAttackRelease(['A4', 'E5'], '16n');
+        }
+      }
+    };
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, SKY, LIGHTING & CAMERA SETUP
+    // =========================================================================
+    const container = document.getElementById('webgl-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8ecae6);
+    scene.fog = new THREE.FogExp2(0x9bd1e5, 0.0065);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 450);
+    camera.position.set(0, 7.5, 28);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.85);
+    hemiLight.position.set(0, 60, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    dirLight.position.set(35, 55, 30);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 160;
+    const d = 55;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Distant Stylized Mountain Ridge Backdrop
+    function createBackdropMountains() {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshLambertMaterial({ color: 0x6488a8 });
+      const snowMat = new THREE.MeshLambertMaterial({ color: 0xdbeafe });
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2;
+        const dist = 135 + (i % 3) * 18;
+        const radius = 28 + (i % 4) * 9;
+        const height = 38 + (i % 5) * 11;
+        const geo = new THREE.ConeGeometry(radius, height, 6);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(Math.cos(angle) * dist, height * 0.42 - 4, Math.sin(angle) * dist);
+        mesh.rotation.y = i * 0.7;
+        group.add(mesh);
+
+        // Snow cap
+        const capGeo = new THREE.ConeGeometry(radius * 0.36, height * 0.36, 6);
+        const cap = new THREE.Mesh(capGeo, snowMat);
+        cap.position.y = height * 0.32;
+        mesh.add(cap);
+      }
+      scene.add(group);
+    }
+    createBackdropMountains();
+
+    // Base Meadow Ground + Wildflowers
+    const groundGeo = new THREE.PlaneGeometry(340, 340, 32, 32);
+    groundGeo.rotateX(-Math.PI / 2);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x58a638 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Wildflower Meadow Clusters (Instanced for high FPS on mobile)
+    function createWildflowers() {
+      const flowerCount = 650;
+      const geo = new THREE.DodecahedronGeometry(0.18, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const instanced = new THREE.InstancedMesh(geo, mat, flowerCount);
+      const dummy = new THREE.Object3D();
+      const palette = [new THREE.Color(0xfef08a), new THREE.Color(0xf472b6), new THREE.Color(0x93c5fd), new THREE.Color(0xffffff)];
+      for (let i = 0; i < flowerCount; i++) {
+        const x = (Math.random() - 0.5) * 95;
+        const z = (Math.random() - 0.5) * 95;
+        dummy.position.set(x, 0.14, z);
+        dummy.scale.setScalar(0.7 + Math.random() * 0.9);
+        dummy.updateMatrix();
+        instanced.setMatrixAt(i, dummy.matrix);
+        instanced.setColorAt(i, palette[i % palette.length]);
+      }
+      scene.add(instanced);
+    }
+    createWildflowers();
+
+    // =========================================================================
+    // 3. TRUE 3D MESH SLICER ENGINE (PLANE-TRIANGLE CLIPPING + CAP GENERATION)
+    // =========================================================================
+    /**
+     * Slices any non-indexed or indexed BufferGeometry against a world-space THREE.Plane.
+     * Returns { posGeo, negGeo } if the plane intersects the mesh, or null if no cut occurred.
+     * Also stitches a clean cross-section cap face so sliced hills & stone towers look solid!
+     */
+    function sliceBufferGeometry(geometry, localPlane, capColorHex) {
+      const nonIndexed = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+      const posAttr = nonIndexed.attributes.position;
+      const colAttr = nonIndexed.attributes.color;
+
+      const posPositions = [];
+      const posColors = [];
+      const negPositions = [];
+      const negColors = [];
+      const capSegments = []; // Pairs of points along the cut plane for capping
+
+      const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+      const cA = new THREE.Color(), cB = new THREE.Color(), cC = new THREE.Color();
+
+      const fallbackColor = new THREE.Color(capColorHex || 0x8d6e63);
+
+      function getColor(idx, target) {
+        if (colAttr) {
+          target.fromBufferAttribute(colAttr, idx);
+        } else {
+          target.copy(fallbackColor);
+        }
+      }
+
+      function pushTri(arrPos, arrCol, p1, p2, p3, col1, col2, col3) {
+        arrPos.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+        arrCol.push(col1.r, col1.g, col1.b, col2.r, col2.g, col2.b, col3.r, col3.g, col3.b);
+      }
+
+      function intersectEdge(p1, p2, d1, d2, col1, col2) {
+        const t = d1 / (d1 - d2);
+        const pt = new THREE.Vector3().lerpVectors(p1, p2, t);
+        const col = new THREE.Color().lerpColors(col1, col2, t);
+        return { pt, col };
+      }
+
+      const triCount = posAttr.count / 3;
+      for (let i = 0; i < triCount; i++) {
+        const i0 = i * 3, i1 = i * 3 + 1, i2 = i * 3 + 2;
+        vA.fromBufferAttribute(posAttr, i0);
+        vB.fromBufferAttribute(posAttr, i1);
+        vC.fromBufferAttribute(posAttr, i2);
+        getColor(i0, cA);
+        getColor(i1, cB);
+        getColor(i2, cC);
+
+        const dA = localPlane.distanceToPoint(vA);
+        const dB = localPlane.distanceToPoint(vB);
+        const dC = localPlane.distanceToPoint(vC);
+
+        const eps = 1e-4;
+        const sideA = dA >= -eps;
+        const sideB = dB >= -eps;
+        const sideC = dC >= -eps;
+
+        if (sideA && sideB && sideC) {
+          pushTri(posPositions, posColors, vA, vB, vC, cA, cB, cC);
+        } else if (!sideA && !sideB && !sideC) {
+          pushTri(negPositions, negColors, vA, vB, vC, cA, cB, cC);
+        } else {
+          // Triangle straddles the plane: split into 1 triangle on lone side & 2 triangles on dual side
+          const verts = [
+            { v: vA, d: dA, s: sideA, c: cA },
+            { v: vB, d: dB, s: sideB, c: cB },
+            { v: vC, d: dC, s: sideC, c: cC }
+          ];
+          const posVerts = verts.filter(x => x.s);
+          const negVerts = verts.filter(x => !x.s);
+
+          if (posVerts.length === 1) {
+            // Find ordered indices so winding stays consistent
+            let loneIdx = verts.findIndex(x => x.s);
+            const L = verts[loneIdx];
+            const N1 = verts[(loneIdx + 1) % 3];
+            const N2 = verts[(loneIdx + 2) % 3];
+
+            const I1 = intersectEdge(L.v, N1.v, L.d, N1.d, L.c, N1.c);
+            const I2 = intersectEdge(L.v, N2.v, L.d, N2.d, L.c, N2.c);
+
+            pushTri(posPositions, posColors, L.v, I1.pt, I2.pt, L.c, I1.col, I2.col);
+            pushTri(negPositions, negColors, I1.pt, N1.v, N2.v, I1.col, N1.c, N2.c);
+            pushTri(negPositions, negColors, I1.pt, N2.v, I2.pt, I1.col, N2.c, I2.col);
+            capSegments.push([I1.pt, I2.pt]);
+          } else {
+            let loneIdx = verts.findIndex(x => !x.s);
+            const L = verts[loneIdx];
+            const P1 = verts[(loneIdx + 1) % 3];
+            const P2 = verts[(loneIdx + 2) % 3];
+
+            const I1 = intersectEdge(L.v, P1.v, L.d, P1.d, L.c, P1.c);
+            const I2 = intersectEdge(L.v, P2.v, L.d, P2.d, L.c, P2.c);
+
+            pushTri(negPositions, negColors, L.v, I1.pt, I2.pt, L.c, I1.col, I2.col);
+            pushTri(posPositions, posColors, I1.pt, P1.v, P2.v, I1.col, P1.c, P2.c);
+            pushTri(posPositions, posColors, I1.pt, P2.v, I2.pt, I1.col, P2.c, I2.col);
+            capSegments.push([I2.pt, I1.pt]);
+          }
+        }
+      }
+
+      if (posPositions.length === 0 || negPositions.length === 0) {
+        return null; // Plane missed the mesh
+      }
+
+      // Generate solid cross-section cap fan around centroid of cut segments
+      if (capSegments.length >= 3) {
+        const centroid = new THREE.Vector3();
+        capSegments.forEach(seg => {
+          centroid.add(seg[0]).add(seg[1]);
+        });
+        centroid.divideScalar(capSegments.length * 2);
+
+        const capCol = new THREE.Color(capColorHex || 0x9c7a54);
+        capSegments.forEach(seg => {
+          // Cap on positive (upper) piece facing -normal
+          pushTri(posPositions, posColors, centroid, seg[1], seg[0], capCol, capCol, capCol);
+          // Cap on negative (lower) piece facing +normal
+          pushTri(negPositions, negColors, centroid, seg[0], seg[1], capCol, capCol, capCol);
+        });
+      }
+
+      function buildGeo(pArr, cArr) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cArr, 3));
+        g.computeVertexNormals();
+        g.computeBoundingBox();
+        g.computeBoundingSphere();
+        return g;
+      }
+
+      return {
+        posGeo: buildGeo(posPositions, posColors),
+        negGeo: buildGeo(negPositions, negColors)
+      };
+    }
+
+    // =========================================================================
+    // 4. SANDBOX SLICEABLE WORLD ENTITIES (TERRAIN HILLS & MEDIEVAL BUILDINGS)
+    // =========================================================================
+    const sliceableObjects = []; // { mesh, isDynamic, velocity, angularVelocity, capColor, sliceCount }
+    const sharedSliceMaterial = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide
+    });
+
+    // Helper: Paint uniform vertex colors onto a geometry so merged/sliced pieces keep rich colors
+    function paintGeometry(geo, hexColor, topHexColor = null) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      const pos = g.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const baseCol = new THREE.Color(hexColor);
+      const topCol = topHexColor ? new THREE.Color(topHexColor) : baseCol;
+      g.computeBoundingBox();
+      const minY = g.boundingBox.min.y;
+      const maxY = g.boundingBox.max.y;
+      const span = Math.max(0.001, maxY - minY);
+
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const t = (y - minY) / span;
+        const c = baseCol.clone().lerp(topCol, t > 0.65 ? 1 : t * 0.5);
+        // Subtle facet shading variation
+        const shade = 0.92 + ((i % 5) * 0.03);
+        colors[i * 3] = Math.min(1, c.r * shade);
+        colors[i * 3 + 1] = Math.min(1, c.g * shade);
+        colors[i * 3 + 2] = Math.min(1, c.b * shade);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return g;
+    }
+
+    // Helper: Merge an array of non-indexed BufferGeometries into one sliceable solid
+    function mergeGeometriesSimple(geos) {
+      let totalVerts = 0;
+      geos.forEach(g => { totalVerts += g.attributes.position.count; });
+      const positions = new Float32Array(totalVerts * 3);
+      const colors = new Float32Array(totalVerts * 3);
+      let offset = 0;
+      geos.forEach(g => {
+        const p = g.attributes.position.array;
+        const c = g.attributes.color.array;
+        positions.set(p, offset * 3);
+        colors.set(c, offset * 3);
+        offset += g.attributes.position.count;
+      });
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      merged.computeVertexNormals();
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      return merged;
+    }
+
+    function registerSliceable(geometry, position, capColor, isDynamic = false) {
+      const mesh = new THREE.Mesh(geometry, sharedSliceMaterial);
+      mesh.position.copy(position);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      const entry = {
+        mesh,
+        isDynamic,
+        velocity: new THREE.Vector3(),
+        angularVelocity: new THREE.Vector3(),
+        capColor,
+        sliceCount: 0
+      };
+      sliceableObjects.push(entry);
+      return entry;
+    }
+
+    // Spawn a Sliceable Terrain Hill (Rich soil interior cap + lush grass crown)
+    function spawnTerrainHill(x, z, radius = 9, height = 7.5) {
+      const parts = [];
+      // Layered earthen mound
+      const lowerMound = new THREE.CylinderGeometry(radius * 0.72, radius * 1.15, height * 0.65, 14);
+      lowerMound.translate(0, height * 0.325, 0);
+      parts.push(paintGeometry(lowerMound, 0x6b8e23, 0x55a630));
+
+      const upperDome = new THREE.SphereGeometry(radius * 0.76, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+      upperDome.scale(1, (height * 0.65) / (radius * 0.76), 1);
+      upperDome.translate(0, height * 0.55, 0);
+      parts.push(paintGeometry(upperDome, 0x55a630, 0x70e000));
+
+      const geo = mergeGeometriesSimple(parts);
+      registerSliceable(geo, new THREE.Vector3(x, 0, z), 0x8b5a2b, false);
+    }
+
+    // Spawn a Sliceable Medieval Stone Tower (like in the reference video!)
+    function spawnMedievalTower(x, z, height = 13, radius = 2.4) {
+      const parts = [];
+      // Main stone shaft
+      const shaft = new THREE.CylinderGeometry(radius * 0.92, radius * 1.05, height, 12);
+      shaft.translate(0, height / 2, 0);
+      parts.push(paintGeometry(shaft, 0x8d99ae, 0xa8b2c1));
+
+      // Upper wooden belfry / parapet
+      const topRoom = new THREE.CylinderGeometry(radius * 1.12, radius * 1.05, 2.2, 12);
+      topRoom.translate(0, height + 1.0, 0);
+      parts.push(paintGeometry(topRoom, 0x9c6644, 0xb08968));
+
+      // Terracotta conical roof
+      const roof = new THREE.ConeGeometry(radius * 1.38, 3.6, 12);
+      roof.translate(0, height + 3.8, 0);
+      parts.push(paintGeometry(roof, 0xc1493b, 0xe06d53));
+
+      const geo = mergeGeometriesSimple(parts);
+      registerSliceable(geo, new THREE.Vector3(x, 0, z), 0xcbd5e1, false);
+    }
+
+    // Spawn a Sliceable Medieval Cottage / Manor House
+    function spawnCottage(x, z, width = 6.5, height = 4.6, depth = 5.2, rotY = 0) {
+      const parts = [];
+      // Stone & timber walls
+      const walls = new THREE.BoxGeometry(width, height, depth);
+      walls.translate(0, height / 2, 0);
+      parts.push(paintGeometry(walls, 0xe6ccb2, 0xd4a373));
+
+      // Pitched prism roof
+      const roof = new THREE.CylinderGeometry(0.15, width * 0.78, 3.2, 4);
+      roof.rotateY(Math.PI / 4);
+      roof.scale(1.05, 1, depth / (width * 1.05));
+      roof.translate(0, height + 1.5, 0);
+      parts.push(paintGeometry(roof, 0xb54434, 0xd65a47));
+
+      // Chimney
+      const chimney = new THREE.BoxGeometry(0.9, 2.8, 0.9);
+      chimney.translate(width * 0.28, height + 1.9, 0);
+      parts.push(paintGeometry(chimney, 0x6c757d, 0x8d99ae));
+
+      const geo = mergeGeometriesSimple(parts);
+      if (rotY !== 0) geo.rotateY(rotY);
+      registerSliceable(geo, new THREE.Vector3(x, 0, z), 0xd4a373, false);
+    }
+
+    // Spawn a Sliceable Windmill (seen in the right horizon of the video!)
+    function spawnWindmill(x, z) {
+      const parts = [];
+      const body = new THREE.CylinderGeometry(1.5, 2.5, 10.5, 10);
+      body.translate(0, 5.25, 0);
+      parts.push(paintGeometry(body, 0xede0d4, 0xd5bdaf));
+
+      const cap = new THREE.ConeGeometry(1.9, 2.5, 10);
+      cap.translate(0, 11.6, 0);
+      parts.push(paintGeometry(cap, 0x9e2a2b, 0xc1493b));
+
+      // 4 Windmill Sails
+      for (let i = 0; i < 4; i++) {
+        const blade = new THREE.BoxGeometry(0.45, 4.8, 0.12);
+        blade.translate(0, 2.4, 0);
+        blade.rotateZ((i * Math.PI) / 2 + 0.35);
+        blade.translate(0, 9.2, 1.85);
+        parts.push(paintGeometry(blade, 0x7f4f24, 0xb08968));
+      }
+
+      const geo = mergeGeometriesSimple(parts);
+      registerSliceable(geo, new THREE.Vector3(x, 0, z), 0xd5bdaf, false);
+    }
+
+    // Build / Rebuild Complete Village + Rolling Hills Sandbox
+    function buildSandboxVillage() {
+      // Remove existing sliceables
+      while (sliceableObjects.length > 0) {
+        const obj = sliceableObjects.pop();
+        scene.remove(obj.mesh);
+        obj.mesh.geometry.dispose();
+      }
+
+      // Left & Center-Left Watchtowers + Red-roofed Village Houses (matching video composition)
+      spawnMedievalTower(-11.5, -10, 14.5, 2.3);
+      spawnCottage(-5.8, -8.5, 7.2, 4.8, 5.4, 0.12);
+      spawnCottage(-15.5, -6.5, 5.2, 4.0, 4.4, -0.2);
+      spawnMedievalTower(2.5, -13.5, 11.5, 1.9);
+
+      // Center & Right Rolling Green Hills (sliceable terrain!)
+      spawnTerrainHill(11.5, -9.5, 9.5, 7.2);
+      spawnTerrainHill(22.0, -5.5, 11.0, 9.0);
+      spawnTerrainHill(-22.5, -14.0, 10.5, 8.2);
+
+      // Right Horizon Windmill & Outpost
+      spawnWindmill(17.5, -21.0);
+      spawnCottage(9.5, -19.5, 5.8, 4.2, 4.8, -0.25);
+    }
+    buildSandboxVillage();
+
+    // =========================================================================
+    // 5. FIRST-PERSON 3D WIZARD HAND, RUNES & ARCANE SLASH EFFECTS
+    // =========================================================================
+    const wizardRig = new THREE.Group();
+    camera.add(wizardRig);
+    scene.add(camera);
+
+    // Build Articulated Wizard Right Hand & Forearm Sleeve
+    const handGroup = new THREE.Group();
+    handGroup.position.set(1.25, -0.95, -2.15);
+    handGroup.rotation.set(0.25, -0.28, 0.12);
+    wizardRig.add(handGroup);
+
+    const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x3b2868 }); // Royal arcane purple robe
+    const trimMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });   // Gold trim
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xdfb193 });
+    const tipGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+
+    // Forearm Robe Sleeve
+    const sleeveGeo = new THREE.CylinderGeometry(0.24, 0.34, 1.35, 12);
+    sleeveGeo.rotateX(Math.PI / 2);
+    const sleeveMesh = new THREE.Mesh(sleeveGeo, sleeveMat);
+    sleeveMesh.position.set(0, -0.15, 0.72);
+    handGroup.add(sleeveMesh);
+
+    const cuffGeo = new THREE.TorusGeometry(0.245, 0.032, 8, 20);
+    const cuffMesh = new THREE.Mesh(cuffGeo, trimMat);
+    cuffMesh.position.set(0, -0.15, 0.08);
+    handGroup.add(cuffMesh);
+
+    // Palm
+    const palmGeo = new THREE.BoxGeometry(0.36, 0.42, 0.13);
+    const palmMesh = new THREE.Mesh(palmGeo, skinMat);
+    palmMesh.position.set(0, 0.12, -0.04);
+    handGroup.add(palmMesh);
+
+    // 5 Articulated Fingers with Arcane Tip Sparks
+    const fingers = [];
+    const fingerSpecs = [
+      { name: 'thumb',  x: -0.22, y: 0.04, len: 0.24, rotZ: 0.55 },
+      { name: 'index',  x: -0.13, y: 0.33, len: 0.34, rotZ: 0.08 },
+      { name: 'middle', x: -0.04, y: 0.35, len: 0.38, rotZ: 0.0 },
+      { name: 'ring',   x:  0.05, y: 0.33, len: 0.35, rotZ: -0.06 },
+      { name: 'pinky',  x:  0.14, y: 0.29, len: 0.27, rotZ: -0.14 }
+    ];
+
+    fingerSpecs.forEach(spec => {
+      const pivot = new THREE.Group();
+      pivot.position.set(spec.x, spec.y, -0.04);
+      pivot.rotation.z = spec.rotZ;
+
+      const segGeo = new THREE.CylinderGeometry(0.034, 0.042, spec.len, 8);
+      segGeo.translate(0, spec.len / 2, 0);
+      const segMesh = new THREE.Mesh(segGeo, skinMat);
+      pivot.add(segMesh);
+
+      const sparkGeo = new THREE.SphereGeometry(0.042, 8, 8);
+      const sparkMesh = new THREE.Mesh(sparkGeo, tipGlowMat);
+      sparkMesh.position.set(0, spec.len + 0.02, 0);
+      pivot.add(sparkMesh);
+
+      handGroup.add(pivot);
+      fingers.push({ pivot, sparkMesh, baseRotZ: spec.rotZ });
+    });
+
+    // Floating 3D Arcane Rune Mandala Ring (appears in front of hand when aiming)
+    const runeGroup = new THREE.Group();
+    runeGroup.position.set(0.45, 0.1, -3.6);
+    runeGroup.visible = false;
+    wizardRig.add(runeGroup);
+
+    const runeMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide
+    });
+
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.04, 48), runeMat);
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 36), runeMat);
+    const hexStar1 = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.80, 3), runeMat);
+    const hexStar2 = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.80, 3), runeMat);
+    hexStar2.rotation.z = Math.PI;
+    runeGroup.add(outerRing, innerRing, hexStar1, hexStar2);
+
+    // Active Energy Slash Arcs & Particle Sparks in World Space
+    const activeSlashEffects = [];
+    const activeParticles = [];
+
+    function spawnWorldSlashVisual(origin, forwardDir, cutNormal, cutRight) {
+      const el = CONFIG.elements[CONFIG.element];
+      const slashGroup = new THREE.Group();
+
+      // Glowing crescent wave arc
+      const arcGeo = new THREE.RingGeometry(3.2, 4.3, 32, 1, -Math.PI * 0.38, Math.PI * 0.76);
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: el.primary,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide
+      });
+      const arcMesh = new THREE.Mesh(arcGeo, arcMat);
+      slashGroup.add(arcMesh);
+
+      // Inner white-hot core arc
+      const coreGeo = new THREE.RingGeometry(3.55, 3.85, 32, 1, -Math.PI * 0.34, Math.PI * 0.68);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide
+      });
+      slashGroup.add(new THREE.Mesh(coreGeo, coreMat));
+
+      // Orient slash plane along cutRight and forwardDir
+      const upVec = cutNormal.clone().normalize();
+      const rightVec = cutRight.clone().normalize();
+      const fwdVec = new THREE.Vector3().crossVectors(rightVec, upVec).normalize();
+
+      const rotMat = new THREE.Matrix4().makeBasis(rightVec, fwdVec, upVec);
+      slashGroup.quaternion.setFromRotationMatrix(rotMat);
+      slashGroup.position.copy(origin).addScaledVector(forwardDir, 5.5);
+
+      scene.add(slashGroup);
+      activeSlashEffects.push({
+        group: slashGroup,
+        velocity: forwardDir.clone().multiplyScalar(58),
+        life: 0.45,
+        maxLife: 0.45
+      });
+    }
+
+    function spawnCutSparks(worldPoint, count = 18) {
+      const el = CONFIG.elements[CONFIG.element];
+      const geo = new THREE.OctahedronGeometry(0.22, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: el.primary });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(worldPoint).add(new THREE.Vector3(
+          (Math.random() - 0.5) * 3,
+          (Math.random() - 0.5) * 2,
+          (Math.random() - 0.5) * 3
+        ));
+        scene.add(m);
+        activeParticles.push({
+          mesh: m,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 14,
+            3 + Math.random() * 10,
+            (Math.random() - 0.5) * 14
+          ),
+          life: 0.65 + Math.random() * 0.35
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. EXECUTING SPELL CUTS ON THE 3D WORLD
+    // =========================================================================
+    let handCastAnim = 0; // 0..1 animation timer for wizard hand flick
+
+    /**
+     * Casts an Arcane Slicing Plane through the 3D scene!
+     * @param {number} rollAngleRadians - 0 = horizontal cut, PI/4 = diagonal, PI/2 = vertical
+     * @param {number} aimNdcX - screen X (-1..1) where the spell focuses
+     * @param {number} aimNdcY - screen Y (-1..1) where the spell focuses
+     */
+    function castArcaneSliceSpell(rollAngleRadians = 0, aimNdcX = 0, aimNdcY = 0.05) {
+      handCastAnim = 1.0;
+      CONFIG.isAimingRune = false;
+      runeGroup.visible = false;
+
+      // Compute world ray through the aimed screen coordinates
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(aimNdcX, aimNdcY), camera);
+      const rayOrigin = raycaster.ray.origin.clone();
+      const rayDir = raycaster.ray.direction.clone().normalize();
+
+      // Build orthonormal basis around rayDir
+      const worldUp = new THREE.Vector3(0, 1, 0);
+      const baseRight = new THREE.Vector3().crossVectors(rayDir, worldUp).normalize();
+      if (baseRight.lengthSq() < 0.001) baseRight.set(1, 0, 0);
+      const baseUp = new THREE.Vector3().crossVectors(baseRight, rayDir).normalize();
+
+      // Rotate cut plane by rollAngleRadians
+      const cutRight = baseRight.clone().multiplyScalar(Math.cos(rollAngleRadians))
+        .addScaledVector(baseUp, Math.sin(rollAngleRadians)).normalize();
+      const cutNormal = baseUp.clone().multiplyScalar(Math.cos(rollAngleRadians))
+        .addScaledVector(baseRight, -Math.sin(rollAngleRadians)).normalize();
+
+      // Ensure cutNormal points upward/outward consistently so positive side lifts & tumbles
+      if (Math.abs(cutNormal.y) < 0.15 && cutNormal.x < 0) {
+        cutNormal.negate();
+      } else if (cutNormal.y < -0.15) {
+        cutNormal.negate();
+      }
+
+      const worldPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(cutNormal, rayOrigin);
+
+      // Visual energy wave
+      spawnWorldSlashVisual(rayOrigin, rayDir, cutNormal, cutRight);
+
+      // Test and slice all world structures within forward cone (up to 65 units)
+      let slicedCount = 0;
+      const snapshot = [...sliceableObjects];
+
+      snapshot.forEach(item => {
+        const mesh = item.mesh;
+        mesh.updateMatrixWorld();
+
+        // Check distance from camera and proximity to aim ray
+        const worldCenter = new THREE.Vector3();
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        worldCenter.copy(mesh.geometry.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+
+        const toObj = worldCenter.clone().sub(rayOrigin);
+        const forwardDist = toObj.dot(rayDir);
+        if (forwardDist < 2 || forwardDist > 68) return;
+
+        // Lateral distance from ray vs object bounding radius
+        const closestOnRay = rayOrigin.clone().addScaledVector(rayDir, forwardDist);
+        const lateralDist = worldCenter.distanceTo(closestOnRay);
+        const boundRadius = mesh.geometry.boundingSphere.radius;
+        if (lateralDist > boundRadius + 5.5) return;
+
+        // Transform worldPlane into mesh's local coordinate space
+        const invMat = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+        const localPlane = worldPlane.clone().applyMatrix4(invMat);
+
+        const result = sliceBufferGeometry(mesh.geometry, localPlane, item.capColor);
+        if (result) {
+          slicedCount++;
+          spawnCutSparks(worldCenter, 16);
+
+          // Replace original mesh with Lower Base (negGeo) and Detached Upper Chunk (posGeo)
+          const origPos = mesh.position.clone();
+          const origQuat = mesh.quaternion.clone();
+
+          // Update lower piece in place
+          mesh.geometry.dispose();
+          mesh.geometry = result.negGeo;
+          item.sliceCount++;
+
+          // Spawn upper severed piece with physics impulse!
+          const topEntry = registerSliceable(result.posGeo, origPos, item.capColor, true);
+          topEntry.mesh.quaternion.copy(origQuat);
+          topEntry.sliceCount = item.sliceCount;
+
+          // Impulse pushes along cutNormal + slight outward shear along cutRight & rayDir
+          const force = CONFIG.sliceForce;
+          topEntry.velocity.copy(cutNormal).multiplyScalar(3.5 * force)
+            .addScaledVector(cutRight, (Math.random() > 0.5 ? 1 : -1) * 2.8 * force)
+            .addScaledVector(rayDir, 2.2 * force);
+          topEntry.velocity.y = Math.max(topEntry.velocity.y, 2.6 * force);
+
+          topEntry.angularVelocity.set(
+            (Math.random() - 0.5) * 2.2 * force,
+            (Math.random() - 0.5) * 1.4 * force,
+            (Math.random() - 0.5) * 2.2 * force
+          );
+        }
+      });
+
+      AudioEngine.playSlice(slicedCount);
+      updateStatusBanner(
+        slicedCount > 0
+          ? `✨ ${CONFIG.elements[CONFIG.element].name} severed ${slicedCount} structure${slicedCount > 1 ? 's' : ''}!`
+          : `⚡ ${CONFIG.elements[CONFIG.element].name} unleashed!`
+      );
+    }
+
+    function castTripleNovaSpell() {
+      castArcaneSliceSpell(0.0, 0, 0.02);
+      setTimeout(() => castArcaneSliceSpell(Math.PI * 0.28, -0.12, 0.08), 110);
+      setTimeout(() => castArcaneSliceSpell(-Math.PI * 0.28, 0.12, 0.08), 220);
+    }
+
+    // =========================================================================
+    // 7. 2D GESTURE TRAIL OVERLAY + TOUCH/MOUSE RUNE TRACING
+    // =========================================================================
+    const trailCanvas = document.getElementById('gesture-trail-canvas');
+    const trailCtx = trailCanvas.getContext('2d');
+    const trailPoints = [];
+
+    function resizeTrailCanvas() {
+      trailCanvas.width = window.innerWidth;
+      trailCanvas.height = window.innerHeight;
+    }
+    resizeTrailCanvas();
+
+    function addTrailPoint(x, y) {
+      trailPoints.push({ x, y, life: 1.0 });
+      if (trailPoints.length > 35) trailPoints.shift();
+    }
+
+    function renderTrailCanvas() {
+      trailCtx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
+      if (trailPoints.length < 2) return;
+
+      const glowColor = CONFIG.elements[CONFIG.element].glow;
+      trailCtx.save();
+      trailCtx.lineCap = 'round';
+      trailCtx.lineJoin = 'round';
+
+      for (let i = 1; i < trailPoints.length; i++) {
+        const p0 = trailPoints[i - 1];
+        const p1 = trailPoints[i];
+        trailCtx.beginPath();
+        trailCtx.moveTo(p0.x, p0.y);
+        trailCtx.lineTo(p1.x, p1.y);
+        trailCtx.strokeStyle = glowColor;
+        trailCtx.shadowColor = glowColor;
+        trailCtx.shadowBlur = 18;
+        trailCtx.lineWidth = Math.max(2, p1.life * 9);
+        trailCtx.globalAlpha = p1.life;
+        trailCtx.stroke();
+      }
+      trailCtx.restore();
+
+      for (let i = trailPoints.length - 1; i >= 0; i--) {
+        trailPoints[i].life -= 0.055;
+        if (trailPoints[i].life <= 0) trailPoints.splice(i, 1);
+      }
+    }
+
+    // Pointer / Touch Swipe Slicing on the 3D Canvas
+    let pointerDown = false;
+    let isOrbitDrag = false;
+    let dragStart = { x: 0, y: 0 };
+    let lastDrag = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      AudioEngine.init();
+      pointerDown = true;
+      isOrbitDrag = (e.button === 2 || e.shiftKey);
+      dragStart = { x: e.clientX, y: e.clientY };
+      lastDrag = { x: e.clientX, y: e.clientY };
+
+      if (!isOrbitDrag) {
+        CONFIG.isAimingRune = true;
+        CONFIG.aimScreenPos.x = (e.clientX / window.innerWidth) * 2 - 1;
+        CONFIG.aimScreenPos.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        addTrailPoint(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!pointerDown) return;
+      const dx = e.clientX - lastDrag.x;
+      const dy = e.clientY - lastDrag.y;
+      lastDrag = { x: e.clientX, y: e.clientY };
+
+      if (isOrbitDrag) {
+        CONFIG.targetYaw -= dx * 0.0045;
+        CONFIG.targetPitch = Math.max(-0.55, Math.min(0.45, CONFIG.targetPitch - dy * 0.0035));
+      } else {
+        CONFIG.aimScreenPos.x = (e.clientX / window.innerWidth) * 2 - 1;
+        CONFIG.aimScreenPos.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        addTrailPoint(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      CONFIG.isAimingRune = false;
+
+      if (!isOrbitDrag) {
+        const totalDx = e.clientX - dragStart.x;
+        const totalDy = e.clientY - dragStart.y;
+        const swipeDist = Math.hypot(totalDx, totalDy);
+
+        // Center point of swipe in NDC (-1..1)
+        const midX = ((dragStart.x + e.clientX) * 0.5 / window.innerWidth) * 2 - 1;
+        const midY = -((dragStart.y + e.clientY) * 0.5 / window.innerHeight) * 2 + 1;
+
+        if (swipeDist > 32) {
+          // Calculate exact angle from the user's swipe vector!
+          const angle = Math.atan2(-totalDy, totalDx);
+          castArcaneSliceSpell(angle, midX, midY);
+        } else {
+          // Quick tap casts a horizontal cleave at the tapped target
+          castArcaneSliceSpell(0, midX, midY);
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // =========================================================================
+    // 8. WEBCAM HAND-TRACKING GESTURE DETECTION (MEDIAPIPE HANDS)
+    // =========================================================================
+    const toggleCamBtn = document.getElementById('toggle-cam-btn');
+    const camBtnLabel = document.getElementById('cam-btn-label');
+    const pipBox = document.getElementById('pip-camera-box');
+    const videoEl = document.getElementById('webcam-video');
+    const skelCanvas = document.getElementById('hand-skeleton-canvas');
+    const skelCtx = skelCanvas.getContext('2d');
+    const gestureBadge = document.getElementById('detected-gesture-badge');
+
+    let mpHands = null;
+    let mpCamera = null;
+    let prevPalmState = 'OPEN';
+    let lastGestureCastTime = 0;
+
+    function countExtendedFingers(landmarks) {
+      // Compare fingertip Y to PIP joint Y for index(8/6), middle(12/10), ring(16/14), pinky(20/18)
+      let count = 0;
+      const tips = [8, 12, 16, 20];
+      const pips = [6, 10, 14, 18];
+      for (let i = 0; i < 4; i++) {
+        if (landmarks[tips[i]].y < landmarks[pips[i]].y) count++;
+      }
+      // Thumb horizontal spread check
+      if (Math.abs(landmarks[4].x - landmarks[2].x) > 0.045) count++;
+      return count;
+    }
+
+    function drawHandSkeleton(landmarks) {
+      skelCanvas.width = videoEl.videoWidth || 320;
+      skelCanvas.height = videoEl.videoHeight || 240;
+      skelCtx.clearRect(0, 0, skelCanvas.width, skelCanvas.height);
+
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],[0,17]
+      ];
+
+      skelCtx.strokeStyle = '#fbbf24';
+      skelCtx.lineWidth = 2.5;
+      connections.forEach(([a, b]) => {
+        skelCtx.beginPath();
+        skelCtx.moveTo(landmarks[a].x * skelCanvas.width, landmarks[a].y * skelCanvas.height);
+        skelCtx.lineTo(landmarks[b].x * skelCanvas.width, landmarks[b].y * skelCanvas.height);
+        skelCtx.stroke();
+      });
+
+      landmarks.forEach((pt, idx) => {
+        skelCtx.beginPath();
+        skelCtx.arc(pt.x * skelCanvas.width, pt.y * skelCanvas.height, idx % 4 === 0 ? 4.5 : 2.8, 0, Math.PI * 2);
+        skelCtx.fillStyle = idx % 4 === 0 ? '#38bdf8' : '#ffffff';
+        skelCtx.fill();
+      });
+    }
+
+    async function enableHandTracking() {
+      try {
+        updateStatusBanner('Requesting webcam for Wizard Hand Tracking...');
+        pipBox.classList.remove('hidden');
+
+        if (!mpHands && typeof Hands !== 'undefined') {
+          mpHands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mpHands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.6
+          });
+
+          mpHands.onResults((results) => {
+            if (!CONFIG.handCamActive) return;
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+              const lm = results.multiHandLandmarks[0];
+              drawHandSkeleton(lm);
+
+              const fingerCount = countExtendedFingers(lm);
+              // Palm center mirrored X (-1..1) and Y (-1..1)
+              const palmX = (1 - lm[9].x) * 2 - 1;
+              const palmY = -(lm[9].y * 2 - 1);
+
+              // Hand tilt angle from wrist(0) to middle MCP(9)
+              const handTilt = Math.atan2(-(lm[9].y - lm[0].y), (1 - lm[9].x) - (1 - lm[0].x)) - Math.PI / 2;
+
+              CONFIG.aimScreenPos.x = palmX * 0.85;
+              CONFIG.aimScreenPos.y = palmY * 0.75;
+
+              const now = performance.now();
+              if (fingerCount >= 4) {
+                // Open Palm = Summon & Aim Rune
+                CONFIG.isAimingRune = true;
+                prevPalmState = 'OPEN';
+                gestureBadge.textContent = '✋ Open Palm (Aiming)';
+              } else if (fingerCount <= 1) {
+                // Fist / Closed Hand = Trigger Slice!
+                gestureBadge.textContent = '✊ Fist Cleave!';
+                if (prevPalmState === 'OPEN' && now - lastGestureCastTime > 550) {
+                  lastGestureCastTime = now;
+                  castArcaneSliceSpell(handTilt * 0.8, CONFIG.aimScreenPos.x, CONFIG.aimScreenPos.y);
+                }
+                prevPalmState = 'CLOSED';
+                CONFIG.isAimingRune = false;
+              } else {
+                // 2-3 Fingers (Peace / Blade sign) = Diagonal Slash
+                gestureBadge.textContent = '✌️ Blade Sign';
+                if (prevPalmState === 'OPEN' && now - lastGestureCastTime > 550) {
+                  lastGestureCastTime = now;
+                  castArcaneSliceSpell(Math.PI * 0.25, CONFIG.aimScreenPos.x, CONFIG.aimScreenPos.y);
+                }
+                prevPalmState = 'BLADE';
+              }
+            } else {
+              skelCtx.clearRect(0, 0, skelCanvas.width, skelCanvas.height);
+              gestureBadge.textContent = 'Show Hand to Cast';
+              CONFIG.isAimingRune = false;
+            }
+          });
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' } });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        CONFIG.handCamActive = true;
+        camBtnLabel.textContent = 'Hand Cam: ON';
+        toggleCamBtn.classList.add('border-emerald-400', 'text-emerald-200');
+        updateStatusBanner('✋ Open Palm to summon Rune • Close Fist to Slice!');
+
+        const processFrame = async () => {
+          if (!CONFIG.handCamActive) return;
+          if (videoEl.readyState >= 2 && mpHands) {
+            await mpHands.send({ image: videoEl });
+          }
+          requestAnimationFrame(processFrame);
+        };
+        processFrame();
+      } catch (err) {
+        CONFIG.handCamActive = false;
+        pipBox.classList.add('hidden');
+        camBtnLabel.textContent = 'Hand Cam: OFF';
+        updateStatusBanner('Webcam unavailable — use Touch Buttons or Swipe Screen to slice!');
+      }
+    }
+
+    function disableHandTracking() {
+      CONFIG.handCamActive = false;
+      CONFIG.isAimingRune = false;
+      pipBox.classList.add('hidden');
+      camBtnLabel.textContent = 'Hand Cam: OFF';
+      toggleCamBtn.classList.remove('border-emerald-400', 'text-emerald-200');
+      if (videoEl.srcObject) {
+        videoEl.srcObject.getTracks().forEach(t => t.stop());
+        videoEl.srcObject = null;
+      }
+      updateStatusBanner('Hand Cam disabled — Touch & Swipe spell controls active');
+    }
+
+    toggleCamBtn.addEventListener('click', () => {
+      if (CONFIG.handCamActive) disableHandTracking();
+      else enableHandTracking();
+    });
+
+    // =========================================================================
+    // 9. UI CONTROLS, MOBILE BUTTONS & SANDBOX EDITOR WIRING
+    // =========================================================================
+    const statusTextEl = document.getElementById('gesture-status-text');
+    const activeSpellLabel = document.getElementById('active-spell-label');
+
+    function updateStatusBanner(msg) {
+      statusTextEl.textContent = msg;
+    }
+
+    // Elemental Orb Selection
+    document.querySelectorAll('.orb-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        AudioEngine.init();
+        const elKey = btn.dataset.element;
+        CONFIG.element = elKey;
+        const elData = CONFIG.elements[elKey];
+
+        document.querySelectorAll('.orb-btn').forEach(b => {
+          b.classList.remove('scale-110', 'border-2', 'border-white', 'opacity-100');
+          b.classList.add('opacity-80', 'border', 'border-white/40');
+        });
+        btn.classList.add('scale-110', 'border-2', 'border-white', 'opacity-100');
+        btn.classList.remove('opacity-80', 'border-white/40');
+
+        runeMat.color.setHex(elData.primary);
+        tipGlowMat.color.setHex(elData.primary);
+        activeSpellLabel.textContent = `${elData.name} • Ready`;
+        AudioEngine.playSummon();
+        updateStatusBanner(`Attuned to ${elData.name}`);
+      });
+    });
+
+    // Mobile Bottom Spell-Cutting Buttons
+    document.getElementById('spell-horiz-btn').addEventListener('click', () => {
+      AudioEngine.init();
+      castArcaneSliceSpell(0.0, 0, 0.02);
+    });
+
+    document.getElementById('spell-diag-btn').addEventListener('click', () => {
+      AudioEngine.init();
+      castArcaneSliceSpell(Math.PI * 0.24, 0, 0.04);
+    });
+
+    document.getElementById('spell-vert-btn').addEventListener('click', () => {
+      AudioEngine.init();
+      castArcaneSliceSpell(Math.PI * 0.5, 0, 0.04);
+    });
+
+    document.getElementById('spell-nova-btn').addEventListener('click', () => {
+      AudioEngine.init();
+      castTripleNovaSpell();
+    });
+
+    // Hold-to-Aim Rune Button (Mobile Touch Alternative to Open Palm)
+    const chargeBtn = document.getElementById('charge-rune-btn');
+    chargeBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      AudioEngine.playSummon();
+      CONFIG.isAimingRune = true;
+      CONFIG.aimScreenPos = { x: 0, y: 0.05 };
+      updateStatusBanner('✋ Channeling Arcane Rune... Release to Slice!');
+    });
+    chargeBtn.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      if (CONFIG.isAimingRune) {
+        castArcaneSliceSpell(0.08, 0, 0.04);
+      }
+    });
+
+    // Quick Camera Turn Buttons for Mobile
+    document.getElementById('turn-left-btn').addEventListener('click', () => {
+      CONFIG.targetYaw += 0.35;
+    });
+    document.getElementById('turn-right-btn').addEventListener('click', () => {
+      CONFIG.targetYaw -= 0.35;
+    });
+
+    // Sandbox Editor Drawer Toggle
+    const editorDrawer = document.getElementById('sandbox-editor-drawer');
+    document.getElementById('toggle-editor-btn').addEventListener('click', () => {
+      const isOpen = !editorDrawer.classList.contains('translate-x-[120%]');
+      if (isOpen) {
+        editorDrawer.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      } else {
+        editorDrawer.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      }
+    });
+    document.getElementById('close-editor-btn').addEventListener('click', () => {
+      editorDrawer.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+    });
+
+    // Sandbox Editor World Spawners
+    document.getElementById('btn-rebuild-all').addEventListener('click', () => {
+      buildSandboxVillage();
+      AudioEngine.playSummon();
+      updateStatusBanner('🏰 Medieval Village & Terrain Hills restored!');
+    });
+
+    document.getElementById('btn-spawn-tower').addEventListener('click', () => {
+      const rx = (Math.random() - 0.5) * 26;
+      const rz = -7 - Math.random() * 14;
+      spawnMedievalTower(rx, rz, 11 + Math.random() * 5, 2.1);
+      updateStatusBanner('🗼 Summoned new Stone Watchtower');
+    });
+
+    document.getElementById('btn-spawn-hill').addEventListener('click', () => {
+      const rx = (Math.random() - 0.5) * 32;
+      const rz = -8 - Math.random() * 15;
+      spawnTerrainHill(rx, rz, 8 + Math.random() * 4, 6.5 + Math.random() * 3.5);
+      updateStatusBanner('⛰️ Raised new Sliceable Terrain Hill');
+    });
+
+    document.getElementById('btn-clear-debris').addEventListener('click', () => {
+      for (let i = sliceableObjects.length - 1; i >= 0; i--) {
+        if (sliceableObjects[i].isDynamic) {
+          scene.remove(sliceableObjects[i].mesh);
+          sliceableObjects[i].mesh.geometry.dispose();
+          sliceableObjects.splice(i, 1);
+        }
+      }
+      updateStatusBanner('🧹 Cleared fallen rubble chunks');
+    });
+
+    // Camera Vantage Presets
+    document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cam-preset-btn').forEach(b => {
+          b.className = 'cam-preset-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg font-medium';
+        });
+        btn.className = 'cam-preset-btn bg-amber-500/20 border border-amber-400 text-amber-200 py-1.5 rounded-lg font-medium';
+
+        const preset = btn.dataset.cam;
+        if (preset === 'village') {
+          CONFIG.targetYaw = 0.14;
+          CONFIG.targetPitch = -0.06;
+        } else if (preset === 'windmill') {
+          CONFIG.targetYaw = -0.38;
+          CONFIG.targetPitch = -0.04;
+        } else if (preset === 'hill') {
+          CONFIG.targetYaw = -0.25;
+          CONFIG.targetPitch = -0.08;
+        }
+      });
+    });
+
+    // Sliders
+    document.getElementById('slider-force').addEventListener('input', (e) => {
+      CONFIG.sliceForce = parseFloat(e.target.value);
+      document.getElementById('val-force').textContent = `${CONFIG.sliceForce.toFixed(1)}x`;
+    });
+
+    document.getElementById('slider-rune-size').addEventListener('input', (e) => {
+      CONFIG.runeScale = parseFloat(e.target.value);
+      document.getElementById('val-rune-size').textContent = `${CONFIG.runeScale.toFixed(1)}x`;
+    });
+
+    document.getElementById('slider-gravity').addEventListener('input', (e) => {
+      CONFIG.gravity = parseFloat(e.target.value);
+      document.getElementById('val-gravity').textContent = `${CONFIG.gravity}`;
+    });
+
+    document.getElementById('slider-sun').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      CONFIG.sunLevel = val;
+      const t = val / 100;
+      const daySky = new THREE.Color(0x8ecae6);
+      const duskSky = new THREE.Color(0x1e1b4b);
+      const sky = duskSky.clone().lerp(daySky, t);
+      scene.background.copy(sky);
+      scene.fog.color.copy(sky);
+      dirLight.intensity = 0.25 + t * 1.15;
+      hemiLight.intensity = 0.25 + t * 0.7;
+      document.getElementById('val-sun').textContent = val > 60 ? 'Daylight' : val > 25 ? 'Golden Dusk' : 'Starlight';
+    });
+
+    // =========================================================================
+    // 10. MAIN PHYSICS & RENDER LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function updatePhysicsAndAnimations(dt) {
+      // Smooth camera yaw/pitch interpolation
+      CONFIG.cameraYaw += (CONFIG.targetYaw - CONFIG.cameraYaw) * Math.min(1, dt * 8);
+      CONFIG.cameraPitch += (CONFIG.targetPitch - CONFIG.cameraPitch) * Math.min(1, dt * 8);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = CONFIG.cameraYaw;
+      camera.rotation.x = CONFIG.cameraPitch;
+
+      // Animate Wizard Hand & Fingers
+      const time = clock.elapsedTime;
+      const idleBobY = Math.sin(time * 2.4) * 0.035;
+      const idleBobX = Math.cos(time * 1.6) * 0.025;
+
+      if (handCastAnim > 0) {
+        handCastAnim = Math.max(0, handCastAnim - dt * 3.2);
+        const swing = Math.sin(handCastAnim * Math.PI);
+        handGroup.position.set(1.25 - swing * 0.95, -0.95 + swing * 0.35, -2.15 - swing * 0.45);
+        handGroup.rotation.set(0.25 - swing * 0.65, -0.28 + swing * 0.85, 0.12 - swing * 0.7);
+      } else if (CONFIG.isAimingRune) {
+        handGroup.position.lerp(
+          new THREE.Vector3(0.95 + CONFIG.aimScreenPos.x * 0.45, -0.68 + CONFIG.aimScreenPos.y * 0.35, -1.95),
+          dt * 10
+        );
+        handGroup.rotation.set(0.05, -0.15, 0.05);
+      } else {
+        handGroup.position.lerp(new THREE.Vector3(1.25 + idleBobX, -0.95 + idleBobY, -2.15), dt * 6);
+        handGroup.rotation.set(0.25, -0.28, 0.12);
+      }
+
+      // Finger articulation (spread open when aiming, curl during cast)
+      fingers.forEach((f, idx) => {
+        const targetCurl = handCastAnim > 0.2 ? 0.85 : (CONFIG.isAimingRune ? -0.12 : 0.18 + Math.sin(time * 2 + idx) * 0.05);
+        f.pivot.rotation.x += (targetCurl - f.pivot.rotation.x) * Math.min(1, dt * 12);
+        f.sparkMesh.scale.setScalar(CONFIG.isAimingRune ? 1.45 : 0.85);
+      });
+
+      // Animate Floating 3D Rune Mandala
+      if (CONFIG.isAimingRune) {
+        runeGroup.visible = true;
+        runeGroup.position.lerp(
+          new THREE.Vector3(CONFIG.aimScreenPos.x * 1.6, CONFIG.aimScreenPos.y * 1.1, -3.5),
+          dt * 12
+        );
+        runeGroup.scale.setScalar(CONFIG.runeScale);
+        outerRing.rotation.z += dt * 1.8;
+        innerRing.rotation.z -= dt * 2.6;
+        hexStar1.rotation.z += dt * 1.1;
+        hexStar2.rotation.z -= dt * 1.1;
+      } else {
+        runeGroup.visible = false;
+      }
+
+      // Update Severed Building & Terrain Physics Chunks
+      for (let i = 0; i < sliceableObjects.length; i++) {
+        const item = sliceableObjects[i];
+        if (!item.isDynamic) continue;
+
+        const m = item.mesh;
+        item.velocity.y += CONFIG.gravity * dt;
+        m.position.addScaledVector(item.velocity, dt);
+        m.rotation.x += item.angularVelocity.x * dt;
+        m.rotation.y += item.angularVelocity.y * dt;
+        m.rotation.z += item.angularVelocity.z * dt;
+
+        // Ground collision & bounce damping
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const worldBox = new THREE.Box3().setFromObject(m);
+        if (worldBox.min.y < 0) {
+          m.position.y += -worldBox.min.y;
+          if (item.velocity.y < -1.5) {
+            item.velocity.y *= -0.28;
+            item.velocity.x *= 0.65;
+            item.velocity.z *= 0.65;
+            item.angularVelocity.multiplyScalar(0.55);
+          } else {
+            item.velocity.set(0, 0, 0);
+            item.angularVelocity.set(0, 0, 0);
+          }
+        }
+      }
+
+      // Update World Energy Slash Waves
+      for (let i = activeSlashEffects.length - 1; i >= 0; i--) {
+        const fx = activeSlashEffects[i];
+        fx.life -= dt;
+        fx.group.position.addScaledVector(fx.velocity, dt);
+        fx.group.scale.addScalar(dt * 5.5);
+        const alpha = Math.max(0, fx.life / fx.maxLife);
+        fx.group.children.forEach(c => { c.material.opacity = alpha; });
+        if (fx.life <= 0) {
+          scene.remove(fx.group);
+          activeSlashEffects.splice(i, 1);
+        }
+      }
+
+      // Update Cut Particle Sparks
+      for (let i = activeParticles.length - 1; i >= 0; i--) {
+        const p = activeParticles[i];
+        p.life -= dt;
+        p.vel.y += CONFIG.gravity * 0.5 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          activeParticles.splice(i, 1);
+        }
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updatePhysicsAndAnimations(dt);
+      renderTrailCanvas();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeTrailCanvas();
+    });
+
+    window.onload = () => {
+      animate();
+    };
+  </script>
+</body>
+</html>
