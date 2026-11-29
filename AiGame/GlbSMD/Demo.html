@@ -1,0 +1,2864 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SourceBiped Rig & SMD Studio — Valve Source 1 SDK Rigging Sandbox</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Three.js & Loaders/Controls (r128 compatible) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            valve: {
+              bg: '#141619',
+              panel: '#1b1e23',
+              surface: '#23272e',
+              border: '#303640',
+              amber: '#f59e0b',
+              orange: '#ea580c',
+              cyan: '#06b6d4',
+              green: '#10b981',
+              red: '#ef4444'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #141619;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    /* Custom thin technical scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #141619; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: #2b313a;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #141619;
+      box-shadow: 0 0 0 1px #f59e0b;
+    }
+    .code-area {
+      font-family: 'JetBrains Mono', monospace;
+      user-select: text;
+    }
+    .valve-grid-bg {
+      background-image: radial-gradient(#334155 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-xs">
+
+  <!-- TOP HEADER BAR (Source SDK / HLMV Style) -->
+  <header class="h-11 bg-valve-panel border-b border-valve-border px-3 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-bold shadow">
+          <i class="fa-solid fa-bone text-sm"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm tracking-tight text-white">SourceBiped <span class="text-amber-400">Rig & SMD Studio</span></span>
+            <span class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">SOURCE 1 SDK / MAPBASE</span>
+          </div>
+          <p class="text-[10px] text-slate-400 hidden sm:block">glTF/GLB Importer • 54-Bone ValveBiped • Max 3 Weights/Vertex SMD Enforcer • QC Compiler Prep</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Quick Actions -->
+    <div class="flex items-center gap-1.5">
+      <label class="cursor-pointer px-2.5 py-1.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-slate-200 font-medium flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-file-import text-amber-400"></i>
+        <span>Import .GLB / .GLTF</span>
+        <input id="glbFileInput" type="file" accept=".glb,.gltf" class="hidden" />
+      </label>
+
+      <button id="btnResetDummy" class="px-2.5 py-1.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-slate-300 flex items-center gap-1.5 transition" title="Load CrimeWars Reference Humanoid Dummy">
+        <i class="fa-solid fa-person text-cyan-400"></i>
+        <span class="hidden md:inline">CrimeWars Dummy</span>
+      </button>
+
+      <button id="btnAutoWeight" class="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-semibold flex items-center gap-1.5 transition" title="Compute Heat/Envelope Skinning with Strict 3-Bone SMD Limit">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span>Auto-Rig (Max 3/Vert)</span>
+      </button>
+
+      <button id="btnOpenQCModal" class="px-2.5 py-1.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-slate-200 flex items-center gap-1.5 transition" title="Paste/Edit Raw $definebone QC Block">
+        <i class="fa-solid fa-code text-emerald-400"></i>
+        <span class="hidden lg:inline">$definebone Editor</span>
+      </button>
+    </div>
+
+    <!-- Right Export Trigger -->
+    <div class="flex items-center gap-2">
+      <div class="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-950/50 border border-emerald-700/40 text-emerald-300 font-mono text-[11px]">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span id="smdLimitBadge">SMD MAX LINKS: 3/VERT</span>
+      </div>
+      <button id="btnExportModal" class="px-3 py-1.5 rounded bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-black font-bold flex items-center gap-1.5 shadow transition">
+        <i class="fa-solid fa-download"></i>
+        <span>Export QC + SMD</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE CONTAINER -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT SIDEBAR: IMPORT, SCALE/ALIGNMENT, LANDMARK PINS & BONE HIERARCHY -->
+    <aside class="w-full lg:w-80 bg-valve-panel border-b lg:border-b-0 lg:border-r border-valve-border flex flex-col shrink-0 max-h-[38vh] lg:max-h-full overflow-hidden">
+      <!-- Sidebar Tabs -->
+      <div class="grid grid-cols-3 border-b border-valve-border bg-valve-bg text-[11px] font-semibold">
+        <button class="left-tab active py-2 border-b-2 border-amber-500 text-amber-400 flex items-center justify-center gap-1" data-tab="setup">
+          <i class="fa-solid fa-sliders"></i> Mesh & Scale
+        </button>
+        <button class="left-tab py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1" data-tab="bones">
+          <i class="fa-solid fa-sitemap"></i> ValveBiped (54)
+        </button>
+        <button class="left-tab py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1" data-tab="pins">
+          <i class="fa-solid fa-bullseye"></i> Landmark Pins
+        </button>
+      </div>
+
+      <!-- TAB 1: MESH IMPORT, SKELETON MODE & GLB->BLENDER->SMD SCALE -->
+      <div id="left-tab-setup" class="left-tab-pane flex-1 overflow-y-auto p-3 space-y-3">
+        <!-- Dropzone -->
+        <div id="dropZone" class="border-2 border-dashed border-valve-border hover:border-amber-500/70 rounded-lg p-3 text-center transition cursor-pointer bg-valve-bg/50">
+          <i class="fa-solid fa-cube text-xl text-amber-400 mb-1"></i>
+          <div class="font-semibold text-slate-200">Drop .GLB / .GLTF Mesh Here</div>
+          <div class="text-[10px] text-slate-400 mt-0.5" id="loadedMeshInfo">Loaded: CrimeWars_Boss_Dummy.glb (72.0 Hammer Units)</div>
+        </div>
+
+        <!-- Skeleton Import Mode -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-diagram-project text-amber-400 mr-1"></i>Skeleton Mode</span>
+            <span class="text-[10px] font-mono text-slate-400">Source 1 Target</span>
+          </div>
+          <select id="skeletonModeSelect" class="w-full bg-valve-bg border border-valve-border rounded px-2 py-1.5 text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="valvebiped" selected>Default ValveBiped Skeleton (54 Bones)</option>
+            <option value="gltf">Import glTF Skeleton (If Present)</option>
+            <option value="none">No Skeleton (Static Prop / Reference Only)</option>
+          </select>
+          <p class="text-[10px] text-slate-400 leading-relaxed">
+            AI-generated GLBs (e.g. Meshy.ai) typically export in meters (Y-up). Use presets below to match Source 1 SMD scale (~72 units tall, Z-up forward X).
+          </p>
+        </div>
+
+        <!-- GLB -> Blender -> SMD Scale & Alignment -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-ruler-combined text-cyan-400 mr-1"></i>GLB → Blender → SMD Scale</span>
+            <button id="btnResetTransform" class="text-[10px] text-amber-400 hover:underline">Reset</button>
+          </div>
+
+          <!-- Scale Presets -->
+          <div class="grid grid-cols-3 gap-1">
+            <button class="scale-preset px-1.5 py-1 rounded bg-valve-bg hover:bg-slate-800 border border-valve-border text-[10px] font-mono text-slate-300" data-scale="1">1.0x Raw</button>
+            <button class="scale-preset px-1.5 py-1 rounded bg-valve-bg hover:bg-slate-800 border border-amber-500/40 text-[10px] font-mono text-amber-300" data-scale="39.37">39.37x (m→in)</button>
+            <button class="scale-preset px-1.5 py-1 rounded bg-valve-bg hover:bg-slate-800 border border-valve-border text-[10px] font-mono text-slate-300" data-scale="52.49">52.49x (HU)</button>
+          </div>
+
+          <!-- Scale Slider -->
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Model Scale Multiplier</span>
+              <span id="valModelScale" class="font-mono text-amber-400">1.00x</span>
+            </div>
+            <input id="sliderModelScale" type="range" min="0.1" max="80" step="0.05" value="1" class="w-full" />
+          </div>
+
+          <!-- Height / Z Floor Offset -->
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Z-Floor Offset (Hammer Units)</span>
+              <span id="valOffsetZ" class="font-mono text-cyan-400">0.0 HU</span>
+            </div>
+            <input id="sliderOffsetZ" type="range" min="-50" max="50" step="0.25" value="0" class="w-full" />
+          </div>
+
+          <!-- Rotate X / Y / Z -->
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <div>
+              <label class="text-[10px] text-slate-400 block">Rot X (°)</label>
+              <input id="inputRotX" type="number" value="0" step="15" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block">Rot Y (°)</label>
+              <input id="inputRotY" type="number" value="0" step="15" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block">Rot Z (°)</label>
+              <input id="inputRotZ" type="number" value="0" step="15" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+          </div>
+
+          <div class="flex gap-1.5 pt-1">
+            <button id="btnAutoFitToRig" class="flex-1 py-1.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 font-semibold text-[11px]">
+              <i class="fa-solid fa-arrows-up-down mr-1"></i>Auto-Fit Mesh to 72 HU
+            </button>
+            <button id="btnToggleZUp" class="px-2 py-1.5 rounded bg-valve-bg hover:bg-slate-800 border border-valve-border text-slate-300 font-mono text-[10px]" title="Toggle Y-up / Z-up orientation">
+              Y↔Z
+            </button>
+          </div>
+        </div>
+
+        <!-- Bind Pose / Rest Pose Actions -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <span class="font-semibold text-slate-200 block"><i class="fa-solid fa-lock text-emerald-400 mr-1"></i>Bind Pose & Skinning</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnBakeBindPose" class="py-1.5 px-2 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px]">
+              Set Current as Bind
+            </button>
+            <button id="btnResetPose" class="py-1.5 px-2 rounded bg-valve-bg hover:bg-slate-800 border border-valve-border text-slate-300 text-[11px]">
+              Zero Pose Rotations
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: VALVEBIPED 54-BONE HIERARCHY TREE -->
+      <div id="left-tab-bones" class="left-tab-pane hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-2 border-b border-valve-border flex items-center gap-1.5 bg-valve-bg">
+          <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs"></i>
+          <input id="boneSearchInput" type="text" placeholder="Filter ValveBiped bones..." class="w-full bg-transparent text-slate-200 focus:outline-none text-xs" />
+        </div>
+        <div id="boneTreeContainer" class="flex-1 overflow-y-auto p-1.5 space-y-0.5 font-mono text-[11px]">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+
+      <!-- TAB 3: MESHY-STYLE LANDMARK PIN ALIGNMENT HELPER -->
+      <div id="left-tab-pins" class="left-tab-pane hidden flex-1 overflow-y-auto p-3 space-y-3">
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-amber-400"><i class="fa-solid fa-crosshairs mr-1"></i>Landmark Pin Fitting</span>
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px]">
+              <input id="chkShowPins" type="checkbox" checked class="accent-amber-500" />
+              <span>Show 3D Pins</span>
+            </label>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">
+            Drag the colored 3D landmark handles in the viewport (Chin, Shoulders, Elbows, Wrists, Pelvis, Knees, Ankles) to reshape `ValveBiped` `$definebone` offsets to match any custom character's proportions.
+          </p>
+          <div class="flex items-center justify-between pt-1">
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-cyan-300">
+              <input id="chkMirrorPins" type="checkbox" checked class="accent-cyan-400" />
+              <span>Mirror L ↔ R Symmetry</span>
+            </label>
+            <button id="btnApplyPinsToBones" class="px-2 py-1 rounded bg-amber-500 text-black font-bold text-[10px]">
+              Apply & Re-Skin
+            </button>
+          </div>
+        </div>
+
+        <!-- Pin Legend List -->
+        <div id="landmarkPinList" class="space-y-1.5">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: 3D WEBGL VIEWPORT + BOTTOM ANIMATION & VIDEO TIMELINE -->
+    <main class="flex-1 flex flex-col relative overflow-hidden bg-valve-bg">
+      <!-- Viewport Top Overlay Toolbar -->
+      <div class="absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- View / Shading Toggles -->
+        <div class="flex items-center gap-1 bg-valve-panel/90 backdrop-blur border border-valve-border rounded-lg p-1 pointer-events-auto shadow-lg">
+          <button id="btnViewSolid" class="view-mode-btn px-2 py-1 rounded bg-amber-500 text-black font-semibold text-[11px]" data-mode="solid">
+            <i class="fa-solid fa-cube mr-1"></i>Textured
+          </button>
+          <button id="btnViewWeights" class="view-mode-btn px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" data-mode="weights">
+            <i class="fa-solid fa-fire mr-1 text-orange-400"></i>SMD Weights
+          </button>
+          <button id="btnViewWire" class="px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" title="Toggle Wireframe Overlay">
+            <i class="fa-solid fa-border-all"></i> Wire
+          </button>
+          <button id="btnViewXray" class="px-2 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px]" title="Toggle X-Ray Skeleton">
+            <i class="fa-solid fa-skull"></i> X-Ray Rig
+          </button>
+        </div>
+
+        <!-- Gizmo Mode & Camera Presets -->
+        <div class="flex items-center gap-1 bg-valve-panel/90 backdrop-blur border border-valve-border rounded-lg p-1 pointer-events-auto shadow-lg">
+          <button id="btnGizmoRotate" class="gizmo-btn px-2 py-1 rounded bg-valve-surface text-amber-400 border border-amber-500/40 text-[11px]" data-gizmo="rotate" title="Rotate Bone (Pose)">
+            <i class="fa-solid fa-rotate"></i> Pose
+          </button>
+          <button id="btnGizmoTranslate" class="gizmo-btn px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" data-gizmo="translate" title="Translate Bone Offset ($definebone)">
+            <i class="fa-solid fa-arrows-up-down-left-right"></i> Offset
+          </button>
+          <div class="h-4 w-[1px] bg-valve-border mx-0.5"></div>
+          <button class="cam-preset px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" data-cam="front">Front</button>
+          <button class="cam-preset px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" data-cam="side">Side</button>
+          <button class="cam-preset px-2 py-1 rounded text-slate-300 hover:bg-valve-surface text-[11px]" data-cam="3q">3/4 HLMV</button>
+        </div>
+      </div>
+
+      <!-- HUD Telemetry Overlay (Bottom-Left of Canvas) -->
+      <div class="absolute bottom-36 left-2.5 z-10 pointer-events-none bg-valve-panel/85 backdrop-blur border border-valve-border rounded px-2.5 py-1.5 font-mono text-[10px] text-slate-300 space-y-0.5">
+        <div class="flex items-center gap-3">
+          <span>VERTS: <strong id="hudVerts" class="text-white">0</strong></span>
+          <span>TRIS: <strong id="hudTris" class="text-white">0</strong></span>
+          <span>BONES: <strong id="hudBones" class="text-amber-400">54</strong></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span>CLAMPED (&gt;3→3): <strong id="hudClamped" class="text-cyan-400">0</strong></span>
+          <span>HEIGHT: <strong id="hudHeight" class="text-emerald-400">72.0 HU</strong></span>
+        </div>
+      </div>
+
+      <!-- 3D WebGL Canvas Container -->
+      <div id="viewportContainer" class="flex-1 w-full h-full relative cursor-crosshair"></div>
+
+      <!-- BOTTOM DRAWER: ANIMATION TIMELINE & FFMPEG-STYLE VIDEO FRAME EXTRACTOR -->
+      <section class="h-32 bg-valve-panel border-t border-valve-border flex flex-col shrink-0 z-10">
+        <!-- Timeline Controls Header -->
+        <div class="h-8 px-3 border-b border-valve-border bg-valve-bg flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-amber-400 flex items-center gap-1">
+              <i class="fa-solid fa-film"></i> Sequence & Video Frame Extractor
+            </span>
+            <select id="presetAnimSelect" class="bg-valve-surface border border-valve-border rounded px-2 py-0.5 text-[11px] text-slate-200">
+              <option value="bind">00: Reference Bind Pose (T/A-Pose)</option>
+              <option value="idle">01: CrimeWars_Idle_Subtle</option>
+              <option value="alert">02: Combat_Alert_Ready</option>
+              <option value="walk">03: Citizen_Walk_Cycle</option>
+              <option value="run">04: Sprint_Run_Cycle</option>
+              <option value="gesture">05: Agree_Talk_Gesture</option>
+            </select>
+          </div>
+
+          <!-- Transport Controls -->
+          <div class="flex items-center gap-1.5">
+            <button id="btnStepBack" class="px-1.5 py-0.5 rounded bg-valve-surface hover:bg-slate-700 text-slate-200" title="Previous Frame">
+              <i class="fa-solid fa-backward-step"></i>
+            </button>
+            <button id="btnPlayPause" class="px-2.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-black font-bold flex items-center gap-1">
+              <i id="playIcon" class="fa-solid fa-play"></i>
+              <span id="playText">Play</span>
+            </button>
+            <button id="btnStepFwd" class="px-1.5 py-0.5 rounded bg-valve-surface hover:bg-slate-700 text-slate-200" title="Next Frame">
+              <i class="fa-solid fa-forward-step"></i>
+            </button>
+            <button id="btnAddKeyframe" class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-[10px] font-semibold" title="Record Current Bone Pose at Frame">
+              <i class="fa-solid fa-key mr-1"></i>Key Pose
+            </button>
+          </div>
+
+          <!-- Video Frame Extractor (ffmpeg style) & FPS -->
+          <div class="flex items-center gap-2">
+            <label class="cursor-pointer px-2 py-0.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-[10px] text-emerald-300 flex items-center gap-1" title="Load MP4/WebM reference video to extract frames like ffmpeg">
+              <i class="fa-solid fa-video"></i>
+              <span>Load Video (00:00)</span>
+              <input id="videoFileInput" type="file" accept="video/*" class="hidden" />
+            </label>
+            <span id="timecodeDisplay" class="font-mono text-[11px] text-amber-400 bg-valve-bg px-2 py-0.5 rounded border border-valve-border">00:00.00 | F:00</span>
+          </div>
+        </div>
+
+        <!-- Scrubber & Frame Strip -->
+        <div class="flex-1 flex items-center px-3 gap-3 overflow-hidden">
+          <div class="w-48 shrink-0 space-y-1">
+            <div class="flex justify-between text-[10px] text-slate-400">
+              <span>Timeline Frame</span>
+              <span id="frameCountLabel" class="font-mono text-slate-200">0 / 30 (24 FPS)</span>
+            </div>
+            <input id="timelineSlider" type="range" min="0" max="30" value="0" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400">
+              <span>Video Ref Status:</span>
+              <span id="videoStatusLabel" class="text-slate-300 truncate max-w-[100px]">Procedural Sim</span>
+            </div>
+          </div>
+
+          <!-- Extracted Video / Keyframe Strip -->
+          <div id="frameStripContainer" class="flex-1 h-20 bg-valve-bg rounded border border-valve-border p-1.5 flex items-center gap-1.5 overflow-x-auto">
+            <!-- Populated with frame cards or extracted video thumbnails -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT SIDEBAR: BONE INSPECTOR ($definebone), WEIGHT PAINTING (MAX 3) & QC/SMD PREVIEW -->
+    <aside class="w-full lg:w-80 bg-valve-panel border-t lg:border-t-0 lg:border-l border-valve-border flex flex-col shrink-0 max-h-[38vh] lg:max-h-full overflow-hidden">
+      <!-- Right Tabs -->
+      <div class="grid grid-cols-3 border-b border-valve-border bg-valve-bg text-[11px] font-semibold">
+        <button class="right-tab active py-2 border-b-2 border-amber-500 text-amber-400 flex items-center justify-center gap-1" data-tab="inspector">
+          <i class="fa-solid fa-bone"></i> Bone / Offset
+        </button>
+        <button class="right-tab py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1" data-tab="weights">
+          <i class="fa-solid fa-paintbrush"></i> Weights (≤3)
+        </button>
+        <button class="right-tab py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1" data-tab="qc">
+          <i class="fa-solid fa-file-code"></i> Live QC
+        </button>
+      </div>
+
+      <!-- RIGHT TAB 1: SELECTED BONE & $definebone EDITOR -->
+      <div id="right-tab-inspector" class="right-tab-pane flex-1 overflow-y-auto p-3 space-y-3">
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400">Selected Bone</span>
+            <span id="inspBoneIndex" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">ID: 0</span>
+          </div>
+          <div id="inspBoneName" class="font-mono font-bold text-xs text-white truncate">ValveBiped.Bip01_Pelvis</div>
+          <div id="inspBoneParent" class="font-mono text-[10px] text-slate-400 truncate">Parent: "" (Root)</div>
+        </div>
+
+        <!-- Local Bind Offset ($definebone position X Y Z) -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-arrows-to-dot text-cyan-400 mr-1"></i>$definebone Local Offset</span>
+            <button id="btnResetBoneOffset" class="text-[10px] text-amber-400 hover:underline">Default</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <div>
+              <label class="text-[10px] text-red-400 font-mono block">Pos X</label>
+              <input id="bonePosX" type="number" step="0.1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+            <div>
+              <label class="text-[10px] text-emerald-400 font-mono block">Pos Y</label>
+              <input id="bonePosY" type="number" step="0.1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+            <div>
+              <label class="text-[10px] text-blue-400 font-mono block">Pos Z</label>
+              <input id="bonePosZ" type="number" step="0.1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+          </div>
+
+          <!-- $definebone Base Euler Angles -->
+          <div class="pt-1">
+            <span class="text-[10px] text-slate-400 block mb-1">$definebone Bind Angles (Pitch / Yaw / Roll °)</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <input id="boneBindRx" type="number" step="1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+              <input id="boneBindRy" type="number" step="1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+              <input id="boneBindRz" type="number" step="1" class="w-full bg-valve-bg border border-valve-border rounded px-1.5 py-1 font-mono text-slate-200" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Pose Rotation Sliders -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-rotate text-amber-400 mr-1"></i>Test Pose Rotation</span>
+            <button id="btnZeroSingleBone" class="text-[10px] text-slate-400 hover:text-white">Zero</button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px]"><span class="text-red-400">Pose X</span><span id="lblPoseX" class="font-mono">0°</span></div>
+            <input id="sliderPoseX" type="range" min="-180" max="180" step="1" value="0" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px]"><span class="text-emerald-400">Pose Y</span><span id="lblPoseY" class="font-mono">0°</span></div>
+            <input id="sliderPoseY" type="range" min="-180" max="180" step="1" value="0" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px]"><span class="text-blue-400">Pose Z</span><span id="lblPoseZ" class="font-mono">0°</span></div>
+            <input id="sliderPoseZ" type="range" min="-180" max="180" step="1" value="0" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Live Generated $definebone Line -->
+        <div class="bg-valve-bg rounded-lg p-2.5 border border-valve-border space-y-1">
+          <span class="text-[10px] font-semibold text-emerald-400 block">Live QC $definebone Output:</span>
+          <pre id="liveSingleDefineBone" class="code-area text-[10px] text-slate-300 whitespace-pre-wrap break-all leading-relaxed"></pre>
+        </div>
+      </div>
+
+      <!-- RIGHT TAB 2: WEIGHT PAINTING & STRICT 3-BONE SMD INSPECTOR -->
+      <div id="right-tab-weights" class="right-tab-pane hidden flex-1 overflow-y-auto p-3 space-y-3">
+        <!-- Weight Paint Brush Controls -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-brush text-orange-400 mr-1"></i>3D Weight Brush</span>
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-amber-400">
+              <input id="chkPaintMode" type="checkbox" class="accent-amber-500" />
+              <span>Enable Paint</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1">
+            <button class="brush-mode px-2 py-1 rounded bg-amber-500 text-black font-semibold text-[10px]" data-bmode="add">Add</button>
+            <button class="brush-mode px-2 py-1 rounded bg-valve-bg text-slate-300 border border-valve-border text-[10px]" data-bmode="replace">Replace</button>
+            <button class="brush-mode px-2 py-1 rounded bg-valve-bg text-slate-300 border border-valve-border text-[10px]" data-bmode="subtract">Subtract</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[10px] mb-1">
+              <span class="text-slate-400">Brush Radius (HU)</span>
+              <span id="lblBrushRadius" class="font-mono text-amber-400">6.0 HU</span>
+            </div>
+            <input id="sliderBrushRadius" type="range" min="1" max="25" step="0.5" value="6" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[10px] mb-1">
+              <span class="text-slate-400">Weight Strength</span>
+              <span id="lblBrushStrength" class="font-mono text-cyan-400">0.35</span>
+            </div>
+            <input id="sliderBrushStrength" type="range" min="0.05" max="1" step="0.05" value="0.35" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Strict Valve SMD 3-Influence Rule Banner -->
+        <div class="bg-emerald-950/40 border border-emerald-600/40 rounded-lg p-2.5 space-y-1">
+          <div class="font-semibold text-emerald-300 text-[11px] flex items-center gap-1.5">
+            <i class="fa-solid fa-check-double"></i>
+            <span>Valve Source 1 SMD 3-Bone Rule</span>
+          </div>
+          <p class="text-[10px] text-slate-300 leading-relaxed">
+            Source 1 <code>studiomdl.exe</code> supports up to <strong>3 bone weights per vertex</strong>. Whenever weights are painted or auto-rigged, the lowest influence beyond 3 is pruned and remaining weights are normalized to <code>1.000000</code>.
+          </p>
+        </div>
+
+        <!-- Selected / Hovered Vertex Inspector -->
+        <div class="bg-valve-surface rounded-lg p-2.5 border border-valve-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200"><i class="fa-solid fa-vector-square text-cyan-400 mr-1"></i>Vertex SMD Links</span>
+            <span id="inspVertId" class="font-mono text-[10px] text-slate-400">Click mesh vertex</span>
+          </div>
+          <div id="vertexLinksList" class="space-y-1.5 font-mono text-[11px]">
+            <div class="text-slate-500 text-[10px]">Click any vertex on the 3D model to inspect its ≤3 SMD bone weight links.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT TAB 3: LIVE QC SCRIPT PREVIEW -->
+      <div id="right-tab-qc" class="right-tab-pane hidden flex-1 flex flex-col overflow-hidden p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-slate-200">Mapbase / Source 1 <code>.qc</code></span>
+          <button id="btnCopyQC" class="px-2 py-1 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-[10px] text-amber-400">
+            <i class="fa-regular fa-copy mr-1"></i>Copy QC
+          </button>
+        </div>
+        <textarea id="liveQCTextarea" readonly class="code-area flex-1 w-full bg-valve-bg border border-valve-border rounded p-2 text-[10px] text-emerald-300 focus:outline-none resize-none"></textarea>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden bg-valve-panel border border-amber-500/60 text-white px-3.5 py-2.5 rounded-lg shadow-2xl flex items-center gap-2.5 text-xs">
+    <i class="fa-solid fa-circle-info text-amber-400"></i>
+    <span id="toastMessage">Status message</span>
+  </div>
+
+  <!-- MODAL 1: $definebone QC PARSER & EDITOR -->
+  <div id="qcParserModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-valve-panel border border-valve-border rounded-xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="px-4 py-3 border-b border-valve-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-code text-amber-400"></i>
+          <h3 class="font-bold text-sm text-white">Valve QC <code>$definebone</code> Hierarchy Parser & Editor</h3>
+        </div>
+        <button id="closeQCModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <div class="p-4 flex-1 flex flex-col gap-3 overflow-hidden">
+        <p class="text-xs text-slate-300">
+          Paste or edit <code>$definebone</code> definitions below (supports standard Source 1 & Mapbase QC syntax). Clicking <strong>Parse & Apply to Rig</strong> updates all bone offsets, bind angles, attachments, and recalculates vertex skinning.
+        </p>
+        <textarea id="qcParserTextarea" class="code-area flex-1 w-full bg-valve-bg border border-valve-border rounded-lg p-3 text-[11px] text-amber-200 focus:outline-none focus:border-amber-500"></textarea>
+      </div>
+      <div class="px-4 py-3 border-t border-valve-border flex items-center justify-between bg-valve-bg rounded-b-xl">
+        <button id="btnRestoreDefaultQC" class="px-3 py-1.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-slate-300 text-xs">
+          Restore Default ValveBiped (54 Bones)
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="cancelQCModal" class="px-3 py-1.5 rounded bg-valve-surface text-slate-300 text-xs">Cancel</button>
+          <button id="btnApplyParsedQC" class="px-4 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs">
+            Parse & Apply to Rig
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: EXPORT QC + REFERENCE SMD + ANIMATION SMD -->
+  <div id="exportModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-valve-panel border border-valve-border rounded-xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="px-4 py-3 border-b border-valve-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-file-export text-amber-400"></i>
+          <h3 class="font-bold text-sm text-white">Source 1 SDK / Mapbase Compiler Export (.QC + .SMD)</h3>
+        </div>
+        <button id="closeExportModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+
+      <div class="px-4 pt-3 border-b border-valve-border flex flex-wrap items-center justify-between gap-2 bg-valve-bg">
+        <div class="flex gap-1">
+          <button class="export-tab active px-3 py-1.5 rounded-t bg-valve-panel border-t border-x border-valve-border text-amber-400 font-semibold text-xs" data-etab="qc">
+            crimewars_npc.qc
+          </button>
+          <button class="export-tab px-3 py-1.5 rounded-t text-slate-400 hover:text-white text-xs" data-etab="ref_smd">
+            reference.smd (Max 3 Links/Vert)
+          </button>
+          <button class="export-tab px-3 py-1.5 rounded-t text-slate-400 hover:text-white text-xs" data-etab="anim_smd">
+            anim_sequence.smd
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 pb-1.5">
+          <span class="text-[11px] text-slate-400">Model Name:</span>
+          <input id="exportModelNameInput" type="text" value="characters/crimewars/boss_01.mdl" class="bg-valve-surface border border-valve-border rounded px-2 py-1 font-mono text-[11px] text-white w-56" />
+        </div>
+      </div>
+
+      <div class="p-4 flex-1 flex flex-col overflow-hidden">
+        <textarea id="exportPreviewTextarea" readonly class="code-area flex-1 w-full bg-valve-bg border border-valve-border rounded-lg p-3 text-[11px] text-emerald-300 focus:outline-none"></textarea>
+      </div>
+
+      <div class="px-4 py-3 border-t border-valve-border flex flex-wrap items-center justify-between gap-2 bg-valve-bg rounded-b-xl">
+        <div class="text-[11px] text-slate-400">
+          <i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i>
+          Validated for <code>studiomdl.exe</code> (Source SDK 2013 / Mapbase)
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnCopyExportText" class="px-3 py-1.5 rounded bg-valve-surface hover:bg-slate-700 border border-valve-border text-slate-200 text-xs">
+            <i class="fa-regular fa-copy mr-1"></i>Copy Active Tab
+          </button>
+          <button id="btnDownloadQC" class="px-3 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs">
+            Download .QC
+          </button>
+          <button id="btnDownloadRefSMD" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs">
+            Download reference.smd
+          </button>
+          <button id="btnDownloadAnimSMD" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">
+            Download anim.smd
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HIDDEN VIDEO ELEMENT FOR FFMPEG-STYLE FRAME EXTRACTION -->
+  <video id="hiddenRefVideo" class="hidden" muted playsinline crossOrigin="anonymous"></video>
+
+  <script>
+    /**
+     * ============================================================================
+     * SOURCEBIPED RIG & SMD STUDIO
+     * Complete Valve Source 1 SDK Rigging, Strict 3-Bone Skinning, & QC/SMD Engine
+     * ============================================================================
+     */
+
+    // 1. EXACT VALVEBIPED DEFINITION BLOCK PROVIDED BY USER
+    const DEFAULT_QC_DEFINEBONES = `$definebone "ValveBiped.Bip01_Pelvis" "" -0.000005 -0.533615 38.566917 0.000000 0.000000 89.999985 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+$definebone "ValveBiped.Bip01_Spine" "ValveBiped.Bip01_Pelvis" 0.000005 3.345127 -2.981901 4.944224 89.999985 89.999985 0.000000 0.000000 0.000000 0.000000 0.000000 -0.000000
+$definebone "ValveBiped.Bip01_Spine1" "ValveBiped.Bip01_Spine" 4.018330 0.000000 0.000000 0.000000 -1.675443 -0.000000 0.000000 -0.000000 0.000000 0.000000 -0.000000 -0.000000
+$definebone "ValveBiped.Bip01_Spine2" "ValveBiped.Bip01_Spine1" 3.518566 0.000000 0.000000 0.000000 5.748830 -0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 -0.000000
+$definebone "ValveBiped.Bip01_Spine4" "ValveBiped.Bip01_Spine2" 8.942642 -0.000000 -0.000000 0.000000 11.120881 0.000000 0.000000 -0.000001 0.000000 0.000000 -0.000002 0.000000
+$definebone "ValveBiped.Bip01_Neck1" "ValveBiped.Bip01_Spine4" 3.307270 0.000000 0.000000 0.000000 22.945694 179.999863 0.000000 0.000000 0.000000 -0.000000 0.000005 0.000000
+$definebone "ValveBiped.Bip01_Head1" "ValveBiped.Bip01_Neck1" 3.593712 0.000000 0.000000 -0.000057 23.295723 0.000000 0.000000 0.000000 0.000000 -0.000000 0.000004 -0.000000
+$definebone "ValveBiped.forward" "ValveBiped.Bip01_Head1" 2 -3 0 0 -76 -90
+$definebone "ValveBiped.Bip01_R_Clavicle" "ValveBiped.Bip01_Spine4" 2.033352 1.000771 -1.937610 73.712029 168.618774 -95.596497 0.000000 0.000000 0.000000 0.000000 -0.000001 0.000001
+$definebone "ValveBiped.Bip01_R_UpperArm" "ValveBiped.Bip01_R_Clavicle" 6.028144 0.000000 0.000000 -0.462090 -33.623802 93.935234 0.000000 0.000000 0.000000 -0.000002 -0.000001 0.000000
+$definebone "ValveBiped.Bip01_R_Forearm" "ValveBiped.Bip01_R_UpperArm" 11.692551 -0.000000 0.000004 -0.000005 -3.459061 0.000000 0.000000 0.000000 0.000000 -0.000005 -0.000000 0.000000
+$definebone "ValveBiped.Bip01_R_Hand" "ValveBiped.Bip01_R_Forearm" 11.481699 0.000000 0.000000 6.108071 2.532072 -89.664284 0.000000 0.000000 0.000000 0.000001 0.000000 -0.000000
+$definebone "ValveBiped.Anim_Attachment_RH" "ValveBiped.Bip01_R_Hand" 2.676088 -1.712442 0.000000 -0.000000 -89.999977 -89.999985 -0.000002 -0.000000 -0.000000 -0.000003 -0.000000 -0.000000
+$definebone "ValveBiped.Bip01_L_Clavicle" "ValveBiped.Bip01_Spine4" 2.033344 1.000767 1.937660 -73.711861 168.619278 91.480545 0.000000 0.000000 0.000000 -0.000000 -0.000000 0.000000
+$definebone "ValveBiped.Bip01_L_UpperArm" "ValveBiped.Bip01_L_Clavicle" 6.028142 0.000000 0.000000 2.738795 -33.527943 -90.505157 0.000000 0.000000 0.000000 -0.000002 -0.000000 -0.000000
+$definebone "ValveBiped.Bip01_L_Forearm" "ValveBiped.Bip01_L_UpperArm" 11.692554 0.000000 0.000004 -0.000004 -3.459061 0.000000 0.000002 0.000000 0.000000 -0.000004 -0.000000 0.000000
+$definebone "ValveBiped.Bip01_L_Hand" "ValveBiped.Bip01_L_Forearm" 11.481670 -0.000000 -0.000031 -6.108481 2.532072 90.136742 -0.000001 0.000000 -0.000000 0.000000 0.000004 0.000000
+$definebone "ValveBiped.Anim_Attachment_LH" "ValveBiped.Bip01_L_Hand" 2.676087 -1.712442 0.000000 -0.000019 90.000023 90.000023 -0.000001 0.000000 -0.000000 0.000001 0.000000 -0.000000
+$definebone "ValveBiped.Bip01_R_Thigh" "ValveBiped.Bip01_Pelvis" -3.890452 0.000004 0.000007 2.970500 -90.299347 -89.999985 0.000000 0.000000 0.000000 -0.000000 -0.000000 0.000000
+$definebone "ValveBiped.Bip01_R_Calf" "ValveBiped.Bip01_R_Thigh" 17.848173 0.000000 0.000000 0.000000 1.958771 -0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 -0.000000
+$definebone "ValveBiped.Bip01_R_Foot" "ValveBiped.Bip01_R_Calf" 16.525253 -0.000000 0.000000 2.336451 -61.399998 2.212226 0.000000 0.000000 0.000000 -0.000000 -0.000003 -0.000000
+$definebone "ValveBiped.Bip01_R_Toe0" "ValveBiped.Bip01_R_Foot" 6.879455 -0.000000 0.000000 -0.169060 -33.482128 -4.660049 0.000000 0.000000 -0.000000 -0.000000 -0.000003 0.000000
+$definebone "ValveBiped.Bip01_L_Thigh" "ValveBiped.Bip01_Pelvis" 3.890452 -0.000004 -0.000003 2.970156 -89.700790 -89.999985 0.000000 -0.000000 0.000000 -0.000000 0.000000 0.000000
+$definebone "ValveBiped.Bip01_L_Calf" "ValveBiped.Bip01_L_Thigh" 17.848177 0.000000 0.000000 -0.000000 1.959516 -0.000000 0.000000 0.000000 0.000000 -0.000000 0.000000 -0.000000
+$definebone "ValveBiped.Bip01_L_Foot" "ValveBiped.Bip01_L_Calf" 16.525253 0.000000 0.000000 -2.336617 -61.400341 -1.599413 0.000000 0.000000 0.000000 -0.000000 -0.000002 0.000000
+$definebone "ValveBiped.Bip01_L_Toe0" "ValveBiped.Bip01_L_Foot" 6.879453 -0.000000 0.000000 -0.169039 -33.482132 -0.418217 0.000000 0.000000 0.000000 -0.000000 -0.000003 0.000000
+$definebone "ValveBiped.Bip01_L_Finger4" "ValveBiped.Bip01_L_Hand" 3.859705 -0.142406 -1.191975 8.719847 -50.413063 -27.452934 0.000000 0.000000 0.000000 -0.000000 0.000007 0.000002
+$definebone "ValveBiped.Bip01_L_Finger41" "ValveBiped.Bip01_L_Finger4" 1.312561 0.000000 -0.000000 0.553766 -25.194101 0.000001 0.000000 0.000002 -0.000000 0.000002 0.000001 0.000002
+$definebone "ValveBiped.Bip01_L_Finger42" "ValveBiped.Bip01_L_Finger41" 0.729362 0.000002 -0.000000 0.284819 -13.997306 0.000003 0.000000 0.000000 -0.000000 0.000002 -0.000003 0.000003
+$definebone "ValveBiped.Bip01_L_Finger3" "ValveBiped.Bip01_L_Hand" 3.942326 0.046772 -0.431443 4.201386 -46.446705 -8.881647 0.000000 0.000000 0.000000 0.000000 0.000007 -0.000000
+$definebone "ValveBiped.Bip01_L_Finger31" "ValveBiped.Bip01_L_Finger3" 1.539093 0.000002 -0.000000 0.255540 -14.197720 0.000000 0.000000 0.000000 0.000000 0.000000 0.000002 0.000000
+$definebone "ValveBiped.Bip01_L_Finger32" "ValveBiped.Bip01_L_Finger31" 1.196320 -0.000002 -0.000000 0.421754 -24.683140 0.000000 0.000000 0.000000 -0.000000 0.000001 -0.000008 0.000001
+$definebone "ValveBiped.Bip01_L_Finger2" "ValveBiped.Bip01_L_Hand" 3.883687 -0.046768 0.431443 1.250767 -33.682285 4.921822 0.000000 0.000000 0.000000 0.000001 0.000011 0.000001
+$definebone "ValveBiped.Bip01_L_Finger21" "ValveBiped.Bip01_L_Finger2" 1.719576 0.000000 0.000000 0.316045 -20.997635 0.000000 0.000000 -0.000002 0.000000 0.000002 0.000008 0.000000
+$definebone "ValveBiped.Bip01_L_Finger22" "ValveBiped.Bip01_L_Finger21" 1.209183 -0.000002 0.000000 0.176702 -12.398803 0.000000 0.000000 -0.000001 0.000000 0.000002 0.000005 0.000000
+$definebone "ValveBiped.Bip01_L_Finger1" "ValveBiped.Bip01_L_Hand" 3.859860 -0.137951 1.332466 -2.449395 -30.465189 20.308434 0.000000 0.000000 0.000001 0.000003 0.000008 0.000002
+$definebone "ValveBiped.Bip01_L_Finger11" "ValveBiped.Bip01_L_Finger1" 1.719429 0.000000 0.000000 0.233427 -20.798880 0.000001 0.000000 -0.000002 0.000000 0.000004 0.000004 0.000001
+$definebone "ValveBiped.Bip01_L_Finger12" "ValveBiped.Bip01_L_Finger11" 1.099667 0.000000 0.000000 0.148744 -13.999134 -0.000001 0.000000 -0.000001 0.000000 0.000004 -0.000000 -0.000000
+$definebone "ValveBiped.Bip01_L_Finger0" "ValveBiped.Bip01_L_Hand" 0.806048 -0.348923 1.321258 -38.931801 -45.224010 -69.147644 0.000000 0.000000 0.000000 -0.000005 -0.000001 0.000004
+$definebone "ValveBiped.Bip01_L_Finger01" "ValveBiped.Bip01_L_Finger0" 1.789785 0.000000 0.000002 0.423238 13.093400 0.000003 0.000000 0.000000 0.000002 -0.000006 -0.000003 0.000003
+$definebone "ValveBiped.Bip01_L_Finger02" "ValveBiped.Bip01_L_Finger01" 1.206997 0.000000 0.000000 0.645546 20.790342 0.000001 0.000000 -0.000000 0.000000 -0.000005 -0.000003 0.000000
+$definebone "ValveBiped.Bip01_R_Finger4" "ValveBiped.Bip01_R_Hand" 3.859673 -0.132568 1.193108 -9.083958 -50.365341 27.452702 0.000000 0.000000 0.000000 0.000003 -0.000002 -0.000003
+$definebone "ValveBiped.Bip01_R_Finger41" "ValveBiped.Bip01_R_Finger4" 1.312561 0.000000 -0.000001 -0.683652 -25.191353 -0.000005 0.000000 0.000000 0.000000 0.000002 -0.000002 -0.000004
+$definebone "ValveBiped.Bip01_R_Finger42" "ValveBiped.Bip01_R_Finger41" 0.729362 0.000002 -0.000000 -0.351452 -13.995698 -0.000005 0.000000 0.000001 0.000000 0.000000 -0.000000 -0.000005
+$definebone "ValveBiped.Bip01_R_Finger3" "ValveBiped.Bip01_R_Hand" 3.942293 0.050331 0.431043 -4.543841 -46.421329 8.880789 0.000000 0.000000 -0.000000 0.000001 0.000000 -0.000001
+$definebone "ValveBiped.Bip01_R_Finger31" "ValveBiped.Bip01_R_Finger3" 1.539097 0.000002 0.000000 -0.335409 -14.196232 -0.000002 0.000000 0.000000 0.000000 0.000000 0.000000 -0.000002
+$definebone "ValveBiped.Bip01_R_Finger32" "ValveBiped.Bip01_R_Finger31" 1.196323 0.000000 0.000000 -0.553649 -24.680782 -0.000002 -0.000004 0.000000 0.000000 -0.000001 0.000003 -0.000002
+$definebone "ValveBiped.Bip01_R_Finger2" "ValveBiped.Bip01_R_Hand" 3.883655 -0.050327 -0.431043 -1.512837 -33.672447 -4.921995 0.000000 0.000000 -0.000000 0.000001 -0.000002 -0.000000
+$definebone "ValveBiped.Bip01_R_Finger21" "ValveBiped.Bip01_R_Finger2" 1.719576 -0.000004 0.000000 -0.456876 -20.995235 -0.000001 0.000000 0.000000 0.000000 0.000000 0.000001 -0.000001
+$definebone "ValveBiped.Bip01_R_Finger22" "ValveBiped.Bip01_R_Finger21" 1.209183 0.000000 0.000000 -0.255596 -12.397430 -0.000001 0.000000 0.000002 0.000000 0.000000 0.000002 -0.000001
+$definebone "ValveBiped.Bip01_R_Finger1" "ValveBiped.Bip01_R_Hand" 3.859829 -0.148937 -1.331282 2.209727 -30.481413 -20.306717 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000003
+$definebone "ValveBiped.Bip01_R_Finger11" "ValveBiped.Bip01_R_Finger1" 1.719425 0.000000 0.000000 -0.378896 -20.796652 0.000004 0.000000 0.000000 0.000000 0.000001 -0.000002 0.000003
+$definebone "ValveBiped.Bip01_R_Finger12" "ValveBiped.Bip01_R_Finger11" 1.099667 0.000002 0.000000 -0.241272 -13.998052 0.000004 0.000000 0.000001 0.000000 0.000001 -0.000004 0.000003
+$definebone "ValveBiped.Bip01_R_Finger0" "ValveBiped.Bip01_R_Hand" 0.806016 -0.359837 -1.318334 38.595467 -45.490326 68.995575 0.000000 0.000000 0.000000 -0.000001 0.000002 -0.000002
+$definebone "ValveBiped.Bip01_R_Finger01" "ValveBiped.Bip01_R_Finger0" 1.789783 0.000001 0.000000 -0.361021 13.095239 -0.000001 0.000000 0.000000 0.000002 -0.000001 0.000002 -0.000001
+$definebone "ValveBiped.Bip01_R_Finger02" "ValveBiped.Bip01_R_Finger01" 1.207001 0.000000 0.000002 -0.551071 20.792925 -0.000001 0.000000 -0.000000 0.000000 0.000000 -0.000000 -0.000001`;
+
+    const VALVE_ATTACHMENTS_AND_BONEMERGE = `// the heads intended "forward" direction, independent of actual eye-nose-forward direction
+$attachment "forward" "ValveBiped.forward" 0 0 0
+
+//common anim attachments
+$attachment anim_attachment_RH "ValveBiped.Anim_Attachment_RH" 0 0 0 rotate -90 0 -90
+$attachment anim_attachment_LH "ValveBiped.Anim_Attachment_LH" 0 0 0 rotate -90 0 -90
+$attachment anim_attachment_head "ValveBiped.Bip01_Head1" 0 0 0 rotate -90 0 -90
+
+// This is the list of bones on the model that are bone merged against
+$bonemerge "ValveBiped.Bip01_R_Hand"
+$bonemerge "ValveBiped.Anim_Attachment_RH"`;
+
+    // Global Application State
+    const state = {
+      boneDefs: [],           // Parsed $definebone objects
+      boneObjects: [],        // Three.js Object3D hierarchy (in Three Y-up space, converted from Source Z-up)
+      boneMap: {},            // name -> boneDef
+      selectedBoneIdx: 0,
+      skeletonMode: 'valvebiped',
+      viewMode: 'solid',      // 'solid' | 'weights'
+      wireframe: false,
+      xrayRig: true,
+      gizmoMode: 'rotate',    // 'rotate' | 'translate'
+      paintMode: false,
+      brushMode: 'add',       // 'add' | 'replace' | 'subtract'
+      brushRadius: 6.0,
+      brushStrength: 0.35,
+      selectedVertexIdx: null,
+      clampedVerticesCount: 0,
+
+      // Mesh & Skinning Buffers
+      activeMeshGroup: null,  // Root group holding user/dummy mesh
+      skinnedGeometry: null,  // Merged or primary BufferGeometry for SMD export & weight painting
+      skinnedMaterial: null,
+      vertexWeights: [],      // Array of length vertexCount; each item is Array<{boneIdx, weight}> with length <= 3
+      bindWorldMatrices: [],  // Inverse bind pose matrices per bone
+      originalPositions: null,// Float32Array of bind-pose vertex positions in Source Space
+      originalNormals: null,  // Float32Array of bind-pose vertex normals in Source Space
+
+      // Transform adjustments for imported mesh
+      meshScale: 1.0,
+      meshOffsetZ: 0.0,
+      meshRot: { x: 0, y: 0, z: 0 },
+
+      // Landmark Pins (Meshy-style 3D handles)
+      landmarkPins: [],
+      showPins: false,
+      mirrorPins: true,
+
+      // Animation & Video Extractor
+      isPlaying: false,
+      currentFrame: 0,
+      totalFrames: 30,
+      fps: 24,
+      activeAnimPreset: 'bind',
+      customKeyframes: {},    // frame -> { boneName: { rx, ry, rz } }
+      extractedVideoFrames: [], // { frameIdx, timeSec, dataUrl }
+      lastFrameTime: 0
+    };
+
+    // Three.js Core Objects
+    let scene, camera, renderer, orbitControls, transformControls;
+    let skeletonHelperGroup, boneJointMeshes = [], boneLineSegments;
+    let landmarkGroup, landmarkMeshes = [];
+    let brushCursorMesh, selectedVertexMarker;
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+    let isPainting = false;
+
+    // Coordinate Conversion Helpers:
+    // Source Engine: X = Forward, Y = Left, Z = Up (1 unit = 1 Hammer unit, ~72 units tall)
+    // Three.js Viewport: X = Right (-Source Y), Y = Up (+Source Z), Z = Forward (+Source X)
+    function sourceToThreePos(sx, sy, sz) {
+      return new THREE.Vector3(-sy, sz, sx);
+    }
+    function threeToSourcePos(vec3) {
+      return { x: vec3.z, y: -vec3.x, z: vec3.y };
+    }
+    function degToRad(deg) { return (deg * Math.PI) / 180; }
+    function radToDeg(rad) { return (rad * 180) / Math.PI; }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
+    }
+
+    /**
+     * ============================================================================
+     * 2. $definebone PARSER & VALVEBIPED SKELETON BUILDER
+     * ============================================================================
+     */
+    function parseDefineBonesText(qcText) {
+      const lines = qcText.split(/\r?\n/);
+      const parsed = [];
+      const regex = /\$definebone\s+"([^"]+)"\s+"([^"]*)"\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+))?/;
+
+      lines.forEach((rawLine) => {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('//')) return;
+        const m = line.match(regex);
+        if (m) {
+          parsed.push({
+            id: parsed.length,
+            name: m[1],
+            parentName: m[2],
+            pos: { x: parseFloat(m[3]), y: parseFloat(m[4]), z: parseFloat(m[5]) },
+            defaultPos: { x: parseFloat(m[3]), y: parseFloat(m[4]), z: parseFloat(m[5]) },
+            rot: { x: parseFloat(m[6]), y: parseFloat(m[7]), z: parseFloat(m[8]) },
+            defaultRot: { x: parseFloat(m[6]), y: parseFloat(m[7]), z: parseFloat(m[8]) },
+            fixup: m[9] !== undefined
+              ? [parseFloat(m[9]), parseFloat(m[10]), parseFloat(m[11]), parseFloat(m[12]), parseFloat(m[13]), parseFloat(m[14])]
+              : [0, 0, 0, 0, 0, 0],
+            poseRot: { x: 0, y: 0, z: 0 } // Interactive animation/pose delta in degrees
+          });
+        }
+      });
+      return parsed;
+    }
+
+    function formatSingleDefineBone(b) {
+      const f = (n) => Number(n || 0).toFixed(6);
+      return `$definebone "${b.name}" "${b.parentName}" ${f(b.pos.x)} ${f(b.pos.y)} ${f(b.pos.z)} ${f(b.rot.x)} ${f(b.rot.y)} ${f(b.rot.z)} ${f(b.fixup[0])} ${f(b.fixup[1])} ${f(b.fixup[2])} ${f(b.fixup[3])} ${f(b.fixup[4])} ${f(b.fixup[5])}`;
+    }
+
+    /**
+     * Build Three.js Object3D Bone Hierarchy matching Valve Source 1 Euler transforms
+     */
+    function buildValveSkeletonHierarchy() {
+      // Clear previous skeleton visuals
+      if (skeletonHelperGroup) {
+        scene.remove(skeletonHelperGroup);
+      }
+      skeletonHelperGroup = new THREE.Group();
+      skeletonHelperGroup.name = 'ValveBipedSkeletonRoot';
+      scene.add(skeletonHelperGroup);
+
+      state.boneObjects = [];
+      state.boneMap = {};
+      boneJointMeshes = [];
+
+      // Create Object3D per bone
+      state.boneDefs.forEach((bDef, idx) => {
+        const boneObj = new THREE.Object3D();
+        boneObj.name = bDef.name;
+        boneObj.userData = { boneIdx: idx, boneDef: bDef };
+        state.boneObjects.push(boneObj);
+        state.boneMap[bDef.name] = bDef;
+      });
+
+      // Parent & apply local Source transforms converted into Three.js coordinate system
+      state.boneDefs.forEach((bDef, idx) => {
+        const boneObj = state.boneObjects[idx];
+        const parentDef = bDef.parentName ? state.boneMap[bDef.parentName] : null;
+
+        if (parentDef) {
+          state.boneObjects[parentDef.id].add(boneObj);
+        } else {
+          skeletonHelperGroup.add(boneObj);
+        }
+
+        // Convert Source local position (X fwd, Y left, Z up) to Three local (-Y, Z, X)
+        boneObj.position.copy(sourceToThreePos(bDef.pos.x, bDef.pos.y, bDef.pos.z));
+
+        // Source Euler angles (Pitch Y, Yaw Z, Roll X in Source) mapped consistently
+        const qBase = sourceEulerToThreeQuat(bDef.rot.x, bDef.rot.y, bDef.rot.z);
+        const qPose = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(degToRad(bDef.poseRot.x), degToRad(bDef.poseRot.y), degToRad(bDef.poseRot.z), 'XYZ')
+        );
+        boneObj.quaternion.copy(qBase).multiply(qPose);
+      });
+
+      skeletonHelperGroup.updateMatrixWorld(true);
+
+      // Build clickable joint spheres & bone link lines
+      const jointGeo = new THREE.SphereGeometry(0.65, 12, 12);
+      const fingerGeo = new THREE.SphereGeometry(0.32, 8, 8);
+
+      state.boneDefs.forEach((bDef, idx) => {
+        const isFinger = bDef.name.includes('Finger') || bDef.name.includes('Attachment') || bDef.name.includes('forward');
+        const mat = new THREE.MeshBasicMaterial({
+          color: idx === state.selectedBoneIdx ? 0xf59e0b : (isFinger ? 0x38bdf8 : 0x10b981),
+          depthTest: !state.xrayRig,
+          transparent: true,
+          opacity: 0.92
+        });
+        const jointMesh = new THREE.Mesh(isFinger ? fingerGeo : jointGeo, mat);
+        jointMesh.userData = { isBoneJoint: true, boneIdx: idx };
+        jointMesh.renderOrder = 999;
+        state.boneObjects[idx].add(jointMesh);
+        boneJointMeshes.push(jointMesh);
+      });
+
+      // Bone connector lines
+      const linePositions = new Float32Array(state.boneDefs.length * 2 * 3);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xfbbf24,
+        depthTest: !state.xrayRig,
+        transparent: true,
+        opacity: 0.85
+      });
+      boneLineSegments = new THREE.LineSegments(lineGeo, lineMat);
+      boneLineSegments.frustumCulled = false;
+      boneLineSegments.renderOrder = 998;
+      skeletonHelperGroup.add(boneLineSegments);
+
+      updateSkeletonLines();
+      captureBindPoseMatrices();
+      renderBoneTreeUI();
+      updateSelectedBoneInspector();
+      updateLiveQCText();
+    }
+
+    function sourceEulerToThreeQuat(rxDeg, ryDeg, rzDeg) {
+      // Maps Source Z-up XYZ angles into Three.js Y-up space cleanly
+      const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), degToRad(rxDeg));
+      const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), degToRad(ryDeg));
+      const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), degToRad(rzDeg));
+      return new THREE.Quaternion().multiplyQuaternions(qz, qy).multiply(qx);
+    }
+
+    function updateSkeletonTransformsOnly() {
+      if (!state.boneObjects.length) return;
+      state.boneDefs.forEach((bDef, idx) => {
+        const boneObj = state.boneObjects[idx];
+        boneObj.position.copy(sourceToThreePos(bDef.pos.x, bDef.pos.y, bDef.pos.z));
+        const qBase = sourceEulerToThreeQuat(bDef.rot.x, bDef.rot.y, bDef.rot.z);
+        const qPose = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(degToRad(bDef.poseRot.x), degToRad(bDef.poseRot.y), degToRad(bDef.poseRot.z), 'XYZ')
+        );
+        boneObj.quaternion.copy(qBase).multiply(qPose);
+      });
+      skeletonHelperGroup.updateMatrixWorld(true);
+      updateSkeletonLines();
+      deformMeshWithSkinning();
+    }
+
+    function updateSkeletonLines() {
+      if (!boneLineSegments) return;
+      const posAttr = boneLineSegments.geometry.attributes.position;
+      const vChild = new THREE.Vector3();
+      const vParent = new THREE.Vector3();
+      let ptr = 0;
+
+      state.boneDefs.forEach((bDef, idx) => {
+        const childObj = state.boneObjects[idx];
+        childObj.getWorldPosition(vChild);
+        const parentDef = bDef.parentName ? state.boneMap[bDef.parentName] : null;
+        if (parentDef) {
+          state.boneObjects[parentDef.id].getWorldPosition(vParent);
+        } else {
+          vParent.copy(vChild);
+        }
+        posAttr.array[ptr++] = vParent.x;
+        posAttr.array[ptr++] = vParent.y;
+        posAttr.array[ptr++] = vParent.z;
+        posAttr.array[ptr++] = vChild.x;
+        posAttr.array[ptr++] = vChild.y;
+        posAttr.array[ptr++] = vChild.z;
+      });
+      posAttr.needsUpdate = true;
+
+      // Highlight selected joint
+      boneJointMeshes.forEach((jm, idx) => {
+        const bDef = state.boneDefs[idx];
+        const isFinger = bDef.name.includes('Finger') || bDef.name.includes('Attachment') || bDef.name.includes('forward');
+        jm.material.color.setHex(idx === state.selectedBoneIdx ? 0xf59e0b : (isFinger ? 0x38bdf8 : 0x10b981));
+        jm.material.depthTest = !state.xrayRig;
+        jm.scale.setScalar(idx === state.selectedBoneIdx ? 1.55 : 1.0);
+      });
+      boneLineSegments.material.depthTest = !state.xrayRig;
+      boneLineSegments.visible = state.skeletonMode !== 'none';
+      boneJointMeshes.forEach(jm => jm.visible = state.skeletonMode !== 'none');
+    }
+
+    function captureBindPoseMatrices() {
+      skeletonHelperGroup.updateMatrixWorld(true);
+      state.bindWorldMatrices = state.boneObjects.map(obj => {
+        return obj.matrixWorld.clone().invert();
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 3. PROCEDURAL CRIMEWARS HUMANOID TEST MESH (72 HAMMER UNITS TALL)
+     * ============================================================================
+     */
+    function createProceduralCrimeWarsDummy() {
+      // Builds a clean, subdivided humanoid character scaled to 72 Hammer Units
+      // resembling the bulky dark-shirted character shown in the reference workflow
+      const parts = [];
+
+      function addLimbPart(geo, matColor, posThree, rotThree = [0, 0, 0], scaleThree = [1, 1, 1]) {
+        const g = geo.clone();
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotThree));
+        m.compose(new THREE.Vector3(...posThree), q, new THREE.Vector3(...scaleThree));
+        g.applyMatrix4(m);
+
+        // Assign vertex colors for base shaded look
+        const count = g.attributes.position.count;
+        const colors = new Float32Array(count * 3);
+        const col = new THREE.Color(matColor);
+        for (let i = 0; i < count; i++) {
+          colors[i * 3] = col.r;
+          colors[i * 3 + 1] = col.g;
+          colors[i * 3 + 2] = col.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        parts.push(g);
+      }
+
+      // Head (around Z=64..71 in Source -> Y=64..71 in Three)
+      addLimbPart(new THREE.SphereGeometry(4.1, 20, 16), 0xd8a48f, [0, 66.8, 0.4], [0, 0, 0], [0.92, 1.15, 0.98]);
+      // Neck
+      addLimbPart(new THREE.CylinderGeometry(2.1, 2.5, 4.0, 14), 0xc9937e, [0, 61.5, 0.1]);
+      // Torso / Navy Button-Down Shirt (Y=38..60)
+      addLimbPart(new THREE.CylinderGeometry(7.2, 5.8, 21.5, 22, 10), 0x1e293b, [0, 49.5, 0], [0, 0, 0], [1.15, 1.0, 0.78]);
+      // Pelvis / Belt (Y=36..39)
+      addLimbPart(new THREE.CylinderGeometry(5.9, 5.7, 4.0, 20, 3), 0x0f172a, [0, 37.5, 0], [0, 0, 0], [1.12, 1.0, 0.78]);
+
+      // Left & Right Upper Arms (A-Pose angled down ~35 deg)
+      addLimbPart(new THREE.CylinderGeometry(2.4, 2.0, 12.0, 14, 6), 0x1e293b, [-11.5, 53.5, 0], [0, 0, -0.58]);
+      addLimbPart(new THREE.CylinderGeometry(2.4, 2.0, 12.0, 14, 6), 0x1e293b, [11.5, 53.5, 0], [0, 0, 0.58]);
+
+      // Left & Right Forearms (rolled sleeves skin)
+      addLimbPart(new THREE.CylinderGeometry(1.9, 1.5, 11.5, 14, 6), 0xd8a48f, [-18.2, 44.5, 0.5], [0.12, 0, -0.45]);
+      addLimbPart(new THREE.CylinderGeometry(1.9, 1.5, 11.5, 14, 6), 0xd8a48f, [18.2, 44.5, 0.5], [0.12, 0, 0.45]);
+
+      // Hands
+      addLimbPart(new THREE.BoxGeometry(1.8, 4.2, 2.8, 2, 3, 2), 0xd8a48f, [-21.5, 37.8, 1.0], [0.1, 0, -0.35]);
+      addLimbPart(new THREE.BoxGeometry(1.8, 4.2, 2.8, 2, 3, 2), 0xd8a48f, [21.5, 37.8, 1.0], [0.1, 0, 0.35]);
+
+      // Left & Right Thighs (Dark Slacks)
+      addLimbPart(new THREE.CylinderGeometry(3.4, 2.6, 18.0, 16, 8), 0x171923, [-3.9, 27.5, 0]);
+      addLimbPart(new THREE.CylinderGeometry(3.4, 2.6, 18.0, 16, 8), 0x171923, [3.9, 27.5, 0]);
+
+      // Left & Right Calves
+      addLimbPart(new THREE.CylinderGeometry(2.5, 1.8, 16.5, 16, 8), 0x171923, [-3.9, 10.5, -0.2]);
+      addLimbPart(new THREE.CylinderGeometry(2.5, 1.8, 16.5, 16, 8), 0x171923, [3.9, 10.5, -0.2]);
+
+      // Shoes
+      addLimbPart(new THREE.BoxGeometry(3.2, 2.4, 7.2, 2, 2, 3), 0x111111, [-3.9, 1.2, 1.6]);
+      addLimbPart(new THREE.BoxGeometry(3.2, 2.4, 7.2, 2, 2, 3), 0x111111, [3.9, 1.2, 1.6]);
+
+      const merged = mergeBufferGeometriesSimple(parts);
+      merged.computeVertexNormals();
+      installActiveMeshGeometry(merged, 'CrimeWars_Boss_Dummy.glb');
+    }
+
+    function mergeBufferGeometriesSimple(geos) {
+      let totalVerts = 0;
+      const nonIndexed = geos.map(g => {
+        const ni = g.index ? g.toNonIndexed() : g.clone();
+        totalVerts += ni.attributes.position.count;
+        return ni;
+      });
+
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      const uvs = new Float32Array(totalVerts * 2);
+      const colors = new Float32Array(totalVerts * 3);
+
+      let offset = 0;
+      nonIndexed.forEach(g => {
+        const pos = g.attributes.position;
+        const norm = g.attributes.normal;
+        const uv = g.attributes.uv;
+        const col = g.attributes.color;
+
+        for (let i = 0; i < pos.count; i++) {
+          const idx3 = (offset + i) * 3;
+          const idx2 = (offset + i) * 2;
+          positions[idx3] = pos.getX(i);
+          positions[idx3 + 1] = pos.getY(i);
+          positions[idx3 + 2] = pos.getZ(i);
+
+          if (norm) {
+            normals[idx3] = norm.getX(i);
+            normals[idx3 + 1] = norm.getY(i);
+            normals[idx3 + 2] = norm.getZ(i);
+          }
+          if (uv) {
+            uvs[idx2] = uv.getX(i);
+            uvs[idx2 + 1] = uv.getY(i);
+          }
+          if (col) {
+            colors[idx3] = col.getX(i);
+            colors[idx3 + 1] = col.getY(i);
+            colors[idx3 + 2] = col.getZ(i);
+          } else {
+            colors[idx3] = 0.72;
+            colors[idx3 + 1] = 0.75;
+            colors[idx3 + 2] = 0.80;
+          }
+        }
+        offset += pos.count;
+      });
+
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return out;
+    }
+
+    function installActiveMeshGeometry(geometry, fileName) {
+      if (state.activeMeshGroup) {
+        scene.remove(state.activeMeshGroup);
+      }
+
+      // Ensure non-indexed for crisp per-vertex SMD triangle export and vertex color heatmap
+      const geo = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+
+      const vertCount = geo.attributes.position.count;
+      if (!geo.attributes.color) {
+        const cols = new Float32Array(vertCount * 3).fill(0.75);
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      }
+
+      // Store base colors so we can toggle between Textured/Base Color and SMD Weight Heatmap
+      geo.userData.baseColors = new Float32Array(geo.attributes.color.array);
+
+      state.skinnedGeometry = geo;
+      state.originalPositions = new Float32Array(geo.attributes.position.array);
+      state.originalNormals = new Float32Array(geo.attributes.normal.array);
+
+      state.skinnedMaterial = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.62,
+        metalness: 0.12,
+        wireframe: state.wireframe,
+        side: THREE.DoubleSide
+      });
+
+      const mesh = new THREE.Mesh(geo, state.skinnedMaterial);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = 'ActiveRigMesh';
+
+      state.activeMeshGroup = new THREE.Group();
+      state.activeMeshGroup.add(mesh);
+      scene.add(state.activeMeshGroup);
+
+      // Update HUD
+      document.getElementById('loadedMeshInfo').textContent = `Loaded: ${fileName} (${vertCount} verts)`;
+      document.getElementById('hudVerts').textContent = vertCount.toLocaleString();
+      document.getElementById('hudTris').textContent = Math.floor(vertCount / 3).toLocaleString();
+
+      updateMeshHeightHUD();
+      computeAutoWeightsMax3();
+    }
+
+    function updateMeshHeightHUD() {
+      if (!state.skinnedGeometry) return;
+      state.skinnedGeometry.computeBoundingBox();
+      const bb = state.skinnedGeometry.boundingBox;
+      const heightHU = (bb.max.y - bb.min.y).toFixed(1);
+      document.getElementById('hudHeight').textContent = `${heightHU} HU`;
+    }
+
+    /**
+     * ============================================================================
+     * 4. GLTF / GLB FILE IMPORTER
+     * ============================================================================
+     */
+    function handleGLBFileUpload(file) {
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const loader = new THREE.GLTFLoader();
+
+      showToast(`Loading ${file.name}...`);
+      loader.load(
+        url,
+        (gltf) => {
+          const geometries = [];
+          let foundGltfBones = [];
+
+          gltf.scene.updateMatrixWorld(true);
+          gltf.scene.traverse((child) => {
+            if (child.isBone) {
+              foundGltfBones.push(child);
+            }
+            if (child.isMesh && child.geometry) {
+              const g = child.geometry.clone();
+              g.applyMatrix4(child.matrixWorld);
+
+              // Extract material base color if present
+              const matColor = (child.material && child.material.color) ? child.material.color : new THREE.Color(0x94a3b8);
+              const ni = g.index ? g.toNonIndexed() : g;
+              const count = ni.attributes.position.count;
+              const cols = new Float32Array(count * 3);
+              for (let i = 0; i < count; i++) {
+                cols[i * 3] = matColor.r;
+                cols[i * 3 + 1] = matColor.g;
+                cols[i * 3 + 2] = matColor.b;
+              }
+              ni.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+              geometries.push(ni);
+            }
+          });
+
+          if (!geometries.length) {
+            showToast('No mesh geometry found in GLB/GLTF.');
+            return;
+          }
+
+          const combined = mergeBufferGeometriesSimple(geometries);
+          combined.computeBoundingBox();
+          const bb = combined.boundingBox;
+          const rawHeight = bb.max.y - bb.min.y;
+
+          // Auto-detect meter-scale AI models (like Meshy.ai ~1.7m) and scale to 72 Hammer units
+          let autoScale = 1.0;
+          if (rawHeight > 0.1 && rawHeight < 5.0) {
+            autoScale = 72.0 / rawHeight;
+          }
+          const centerX = (bb.min.x + bb.max.x) * 0.5;
+          const centerZ = (bb.min.z + bb.max.z) * 0.5;
+          const minY = bb.min.y;
+
+          const normMat = new THREE.Matrix4().makeTranslation(-centerX, -minY, -centerZ);
+          combined.applyMatrix4(normMat);
+          combined.scale(autoScale, autoScale, autoScale);
+
+          state.meshScale = 1.0;
+          state.meshOffsetZ = 0.0;
+          state.meshRot = { x: 0, y: 0, z: 0 };
+          document.getElementById('sliderModelScale').value = 1;
+          document.getElementById('valModelScale').textContent = '1.00x';
+
+          if (state.skeletonMode === 'gltf' && foundGltfBones.length > 0) {
+            importGltfBonesAsDefineBones(foundGltfBones, autoScale, centerX, minY, centerZ);
+          }
+
+          installActiveMeshGeometry(combined, file.name);
+          showToast(`Imported ${file.name} (Scaled ${autoScale.toFixed(1)}x to 72 HU)`);
+          URL.revokeObjectURL(url);
+        },
+        undefined,
+        (err) => {
+          console.error(err);
+          showToast('Error parsing glTF/GLB file.');
+        }
+      );
+    }
+
+    function importGltfBonesAsDefineBones(gltfBones, scale, cx, minY, cz) {
+      const boneIdxMap = new Map();
+      gltfBones.forEach((b, i) => boneIdxMap.set(b, i));
+
+      const newDefs = gltfBones.map((b, i) => {
+        const parentName = (b.parent && boneIdxMap.has(b.parent)) ? b.parent.name : '';
+        const lp = b.position.clone().multiplyScalar(scale);
+        if (!parentName) {
+          lp.x -= cx * scale;
+          lp.y -= minY * scale;
+          lp.z -= cz * scale;
+        }
+        const srcPos = threeToSourcePos(lp);
+        return {
+          id: i,
+          name: b.name || `glTF_Bone_${i}`,
+          parentName,
+          pos: srcPos,
+          defaultPos: { ...srcPos },
+          rot: { x: 0, y: 0, z: 0 },
+          defaultRot: { x: 0, y: 0, z: 0 },
+          fixup: [0, 0, 0, 0, 0, 0],
+          poseRot: { x: 0, y: 0, z: 0 }
+        };
+      });
+
+      state.boneDefs = newDefs;
+      document.getElementById('hudBones').textContent = newDefs.length;
+      buildValveSkeletonHierarchy();
+    }
+
+    /**
+     * ============================================================================
+     * 5. STRICT VALVE SMD 3-BONE-PER-VERTEX SKINNING & WEIGHT BRUSH ENGINE
+     * ============================================================================
+     */
+    function enforceStrict3BoneLimit(rawLinks) {
+      // Filter out negligible weights
+      let filtered = rawLinks.filter(item => item.weight > 0.0001);
+      let wasClamped = false;
+
+      // Sort descending by weight
+      filtered.sort((a, b) => b.weight - a.weight);
+
+      // Valve Source 1 SMD enforces MAX 3 bone links per vertex
+      if (filtered.length > 3) {
+        filtered = filtered.slice(0, 3);
+        wasClamped = true;
+      }
+
+      if (filtered.length === 0) {
+        return { links: [{ boneIdx: 0, weight: 1.0 }], wasClamped: false };
+      }
+
+      // Re-normalize so sum(weights) === 1.0
+      const sum = filtered.reduce((acc, item) => acc + item.weight, 0);
+      if (sum > 0) {
+        filtered.forEach(item => {
+          item.weight = item.weight / sum;
+        });
+      }
+
+      return { links: filtered, wasClamped };
+    }
+
+    function computeAutoWeightsMax3() {
+      if (!state.skinnedGeometry || !state.boneObjects.length) return;
+
+      skeletonHelperGroup.updateMatrixWorld(true);
+      captureBindPoseMatrices();
+
+      // Build bone segments (parent world pos -> child world pos) for accurate capsule/envelope distance
+      const segments = state.boneDefs.map((bDef, idx) => {
+        const pChild = new THREE.Vector3();
+        state.boneObjects[idx].getWorldPosition(pChild);
+
+        const parentDef = bDef.parentName ? state.boneMap[bDef.parentName] : null;
+        const pParent = new THREE.Vector3();
+        if (parentDef) {
+          state.boneObjects[parentDef.id].getWorldPosition(pParent);
+        } else {
+          pParent.copy(pChild);
+        }
+
+        // Skip attachment helper nodes for primary skinning unless needed
+        const isAttachment = bDef.name.includes('Attachment') || bDef.name.includes('forward');
+        return { idx, pParent, pChild, isAttachment, name: bDef.name };
+      });
+
+      const posAttr = state.skinnedGeometry.attributes.position;
+      const vertCount = posAttr.count;
+      state.vertexWeights = new Array(vertCount);
+      let clampedCount = 0;
+
+      const vPos = new THREE.Vector3();
+      const segVec = new THREE.Vector3();
+      const ptVec = new THREE.Vector3();
+      const closestPt = new THREE.Vector3();
+
+      for (let v = 0; v < vertCount; v++) {
+        vPos.set(
+          state.originalPositions[v * 3],
+          state.originalPositions[v * 3 + 1],
+          state.originalPositions[v * 3 + 2]
+        );
+
+        const candidates = [];
+        for (let s = 0; s < segments.length; s++) {
+          const seg = segments[s];
+          if (seg.isAttachment) continue;
+
+          segVec.subVectors(seg.pChild, seg.pParent);
+          const lenSq = segVec.lengthSq();
+          let t = 0;
+          if (lenSq > 0.0001) {
+            ptVec.subVectors(vPos, seg.pParent);
+            t = Math.max(0, Math.min(1, ptVec.dot(segVec) / lenSq));
+          }
+          closestPt.copy(seg.pParent).addScaledVector(segVec, t);
+          const dist = vPos.distanceTo(closestPt);
+
+          // Inverse power falloff
+          const w = 1.0 / Math.pow(dist + 0.35, 3.2);
+          candidates.push({ boneIdx: seg.idx, weight: w });
+        }
+
+        const enforced = enforceStrict3BoneLimit(candidates);
+        if (enforced.wasClamped) clampedCount++;
+        state.vertexWeights[v] = enforced.links;
+      }
+
+      state.clampedVerticesCount = clampedCount;
+      document.getElementById('hudClamped').textContent = clampedCount.toLocaleString();
+      updateVertexColorVisualization();
+      deformMeshWithSkinning();
+      if (state.selectedVertexIdx !== null) {
+        updateVertexInspectorUI(state.selectedVertexIdx);
+      }
+    }
+
+    /**
+     * Linear Blend Skinning (LBS) using strictly <= 3 bone matrices per vertex
+     */
+    function deformMeshWithSkinning() {
+      if (!state.skinnedGeometry || !state.vertexWeights.length || state.skeletonMode === 'none') return;
+
+      skeletonHelperGroup.updateMatrixWorld(true);
+
+      // Precompute skin matrices: M_skin[i] = M_world[i] * M_bindInverse[i]
+      const skinMatrices = state.boneObjects.map((obj, idx) => {
+        return new THREE.Matrix4().multiplyMatrices(obj.matrixWorld, state.bindWorldMatrices[idx]);
+      });
+
+      const posAttr = state.skinnedGeometry.attributes.position;
+      const normAttr = state.skinnedGeometry.attributes.normal;
+      const vertCount = posAttr.count;
+
+      const vBind = new THREE.Vector3();
+      const nBind = new THREE.Vector3();
+      const vTemp = new THREE.Vector3();
+      const nTemp = new THREE.Vector3();
+      const vFinal = new THREE.Vector3();
+      const nFinal = new THREE.Vector3();
+
+      for (let v = 0; v < vertCount; v++) {
+        const links = state.vertexWeights[v];
+        if (!links || links.length === 0) continue;
+
+        vBind.set(
+          state.originalPositions[v * 3],
+          state.originalPositions[v * 3 + 1],
+          state.originalPositions[v * 3 + 2]
+        );
+        nBind.set(
+          state.originalNormals[v * 3],
+          state.originalNormals[v * 3 + 1],
+          state.originalNormals[v * 3 + 2]
+        );
+
+        vFinal.set(0, 0, 0);
+        nFinal.set(0, 0, 0);
+
+        for (let k = 0; k < links.length; k++) {
+          const { boneIdx, weight } = links[k];
+          const mat = skinMatrices[boneIdx];
+          if (!mat) continue;
+
+          vTemp.copy(vBind).applyMatrix4(mat);
+          vFinal.addScaledVector(vTemp, weight);
+
+          nTemp.copy(nBind).transformDirection(mat);
+          nFinal.addScaledVector(nTemp, weight);
+        }
+
+        nFinal.normalize();
+        posAttr.setXYZ(v, vFinal.x, vFinal.y, vFinal.z);
+        normAttr.setXYZ(v, nFinal.x, nFinal.y, nFinal.z);
+      }
+
+      posAttr.needsUpdate = true;
+      normAttr.needsUpdate = true;
+    }
+
+    /**
+     * Heatmap coloring for active selected bone weights
+     */
+    function updateVertexColorVisualization() {
+      if (!state.skinnedGeometry) return;
+      const colAttr = state.skinnedGeometry.attributes.color;
+      const vertCount = colAttr.count;
+
+      if (state.viewMode === 'solid') {
+        const base = state.skinnedGeometry.userData.baseColors;
+        if (base) {
+          colAttr.array.set(base);
+          colAttr.needsUpdate = true;
+        }
+        return;
+      }
+
+      // Weight Heatmap Mode (0.0 = Deep Navy, 0.33 = Cyan, 0.66 = Yellow, 1.0 = Crimson Red)
+      const targetBone = state.selectedBoneIdx;
+      const c = new THREE.Color();
+
+      for (let v = 0; v < vertCount; v++) {
+        const links = state.vertexWeights[v] || [];
+        const match = links.find(l => l.boneIdx === targetBone);
+        const w = match ? match.weight : 0;
+
+        if (w <= 0.001) {
+          c.setRGB(0.12, 0.16, 0.24);
+        } else if (w < 0.5) {
+          c.setHSL(0.62 - w * 0.7, 0.9, 0.45);
+        } else {
+          c.setHSL(0.27 - (w - 0.5) * 0.54, 0.95, 0.5);
+        }
+        colAttr.setXYZ(v, c.r, c.g, c.b);
+      }
+      colAttr.needsUpdate = true;
+    }
+
+    /**
+     * Apply 3D Brush Paint Stroke at World Hit Point (Enforcing Max 3 Bones/Vertex)
+     */
+    function applyWeightBrushAtPoint(hitPointWorld) {
+      if (!state.skinnedGeometry || !state.vertexWeights.length) return;
+
+      const posAttr = state.skinnedGeometry.attributes.position;
+      const vertCount = posAttr.count;
+      const vPos = new THREE.Vector3();
+      const targetBone = state.selectedBoneIdx;
+      const radius = state.brushRadius;
+      const strength = state.brushStrength;
+      let modified = false;
+
+      for (let v = 0; v < vertCount; v++) {
+        vPos.fromBufferAttribute(posAttr, v);
+        const dist = vPos.distanceTo(hitPointWorld);
+        if (dist > radius) continue;
+
+        const falloff = 1.0 - dist / radius;
+        const delta = strength * falloff;
+        let links = state.vertexWeights[v].map(l => ({ ...l }));
+        const existing = links.find(l => l.boneIdx === targetBone);
+
+        if (state.brushMode === 'add') {
+          if (existing) {
+            existing.weight = Math.min(1.0, existing.weight + delta);
+          } else {
+            links.push({ boneIdx: targetBone, weight: delta });
+          }
+        } else if (state.brushMode === 'replace') {
+          if (existing) {
+            existing.weight = strength;
+          } else {
+            links.push({ boneIdx: targetBone, weight: strength });
+          }
+        } else if (state.brushMode === 'subtract') {
+          if (existing) {
+            existing.weight = Math.max(0, existing.weight - delta);
+          }
+        }
+
+        const enforced = enforceStrict3BoneLimit(links);
+        state.vertexWeights[v] = enforced.links;
+        modified = true;
+      }
+
+      if (modified) {
+        updateVertexColorVisualization();
+        deformMeshWithSkinning();
+        if (state.selectedVertexIdx !== null) {
+          updateVertexInspectorUI(state.selectedVertexIdx);
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. MESHY-STYLE 3D LANDMARK PINS (PROPORTION FITTER)
+     * ============================================================================
+     */
+    const LANDMARK_DEFS = [
+      { id: 'chin', label: 'Head / Chin', color: '#38bdf8', boneName: 'ValveBiped.Bip01_Head1', sym: null },
+      { id: 'pelvis', label: 'Pelvis / Center', color: '#f59e0b', boneName: 'ValveBiped.Bip01_Pelvis', sym: null },
+      { id: 'l_shoulder', label: 'L Shoulder (A)', color: '#10b981', boneName: 'ValveBiped.Bip01_L_UpperArm', sym: 'r_shoulder' },
+      { id: 'r_shoulder', label: 'R Shoulder (B)', color: '#a855f7', boneName: 'ValveBiped.Bip01_R_UpperArm', sym: 'l_shoulder' },
+      { id: 'l_elbow', label: 'L Elbow (A)', color: '#10b981', boneName: 'ValveBiped.Bip01_L_Forearm', sym: 'r_elbow' },
+      { id: 'r_elbow', label: 'R Elbow (B)', color: '#a855f7', boneName: 'ValveBiped.Bip01_R_Forearm', sym: 'l_elbow' },
+      { id: 'l_wrist', label: 'L Wrist (A)', color: '#10b981', boneName: 'ValveBiped.Bip01_L_Hand', sym: 'r_wrist' },
+      { id: 'r_wrist', label: 'R Wrist (B)', color: '#a855f7', boneName: 'ValveBiped.Bip01_R_Hand', sym: 'l_wrist' },
+      { id: 'l_knee', label: 'L Knee (A)', color: '#f97316', boneName: 'ValveBiped.Bip01_L_Calf', sym: 'r_knee' },
+      { id: 'r_knee', label: 'R Knee (B)', color: '#eab308', boneName: 'ValveBiped.Bip01_R_Calf', sym: 'l_knee' },
+      { id: 'l_ankle', label: 'L Ankle (A)', color: '#f97316', boneName: 'ValveBiped.Bip01_L_Foot', sym: 'r_ankle' },
+      { id: 'r_ankle', label: 'R Ankle (B)', color: '#eab308', boneName: 'ValveBiped.Bip01_R_Foot', sym: 'l_ankle' }
+    ];
+
+    function initLandmarkPins() {
+      if (landmarkGroup) scene.remove(landmarkGroup);
+      landmarkGroup = new THREE.Group();
+      landmarkGroup.visible = state.showPins;
+      scene.add(landmarkGroup);
+      landmarkMeshes = [];
+
+      const pinGeo = new THREE.OctahedronGeometry(1.15, 1);
+
+      LANDMARK_DEFS.forEach((ldef) => {
+        const bDef = state.boneMap[ldef.boneName];
+        if (!bDef) return;
+        const wPos = new THREE.Vector3();
+        state.boneObjects[bDef.id].getWorldPosition(wPos);
+
+        const mat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(ldef.color),
+          depthTest: false,
+          transparent: true,
+          opacity: 0.95
+        });
+        const mesh = new THREE.Mesh(pinGeo, mat);
+        mesh.position.copy(wPos);
+        mesh.userData = { isLandmarkPin: true, landmarkDef: ldef };
+        mesh.renderOrder = 1005;
+        landmarkGroup.add(mesh);
+        landmarkMeshes.push(mesh);
+      });
+
+      renderLandmarkPinListUI();
+    }
+
+    function applyLandmarkPinsToBones() {
+      // Adjusts local bone positions in Source space so joints match dragged Landmark Pin positions
+      landmarkMeshes.forEach((pm) => {
+        const ldef = pm.userData.landmarkDef;
+        const bDef = state.boneMap[ldef.boneName];
+        if (!bDef) return;
+
+        const boneObj = state.boneObjects[bDef.id];
+        if (boneObj.parent) {
+          const localThree = boneObj.parent.worldToLocal(pm.position.clone());
+          const newSrc = threeToSourcePos(localThree);
+          bDef.pos.x = newSrc.x;
+          bDef.pos.y = newSrc.y;
+          bDef.pos.z = newSrc.z;
+        }
+      });
+
+      updateSkeletonTransformsOnly();
+      captureBindPoseMatrices();
+      computeAutoWeightsMax3();
+      updateSelectedBoneInspector();
+      updateLiveQCText();
+      showToast('Updated $definebone offsets & recalculated Max-3 SMD weights!');
+    }
+
+    /**
+     * ============================================================================
+     * 7. PROCEDURAL SOURCE ANIMATIONS & VIDEO FRAME EXTRACTOR (FFMPEG STYLE)
+     * ============================================================================
+     */
+    function evaluateProceduralPose(preset, frame, totalFrames) {
+      const t = (frame / Math.max(1, totalFrames)) * Math.PI * 2;
+      const poseMap = {};
+
+      // Reset all pose rotations first
+      state.boneDefs.forEach(b => {
+        b.poseRot = { x: 0, y: 0, z: 0 };
+      });
+
+      if (preset === 'bind') {
+        return;
+      } else if (preset === 'idle') {
+        poseMap['ValveBiped.Bip01_Spine1'] = { x: 0, y: Math.sin(t) * 2.5, z: 0 };
+        poseMap['ValveBiped.Bip01_Head1'] = { x: Math.sin(t * 0.5) * 4, y: Math.cos(t) * 2, z: 0 };
+        poseMap['ValveBiped.Bip01_L_UpperArm'] = { x: 0, y: 0, z: -28 + Math.sin(t) * 2 };
+        poseMap['ValveBiped.Bip01_R_UpperArm'] = { x: 0, y: 0, z: 28 - Math.sin(t) * 2 };
+      } else if (preset === 'alert') {
+        poseMap['ValveBiped.Bip01_Spine2'] = { x: 0, y: 8, z: -10 };
+        poseMap['ValveBiped.Bip01_R_UpperArm'] = { x: -25, y: 20, z: 35 };
+        poseMap['ValveBiped.Bip01_R_Forearm'] = { x: 0, y: -65 + Math.sin(t) * 5, z: 0 };
+        poseMap['ValveBiped.Bip01_L_UpperArm'] = { x: 20, y: 25, z: -30 };
+        poseMap['ValveBiped.Bip01_L_Forearm'] = { x: 0, y: -55 + Math.cos(t) * 5, z: 0 };
+      } else if (preset === 'walk') {
+        const swing = Math.sin(t) * 26;
+        const kneeL = Math.max(0, Math.sin(t + 0.8)) * 38;
+        const kneeR = Math.max(0, Math.sin(t + Math.PI + 0.8)) * 38;
+        poseMap['ValveBiped.Bip01_Pelvis'] = { x: 0, y: Math.cos(t * 2) * 2, z: Math.sin(t) * 4 };
+        poseMap['ValveBiped.Bip01_L_Thigh'] = { x: 0, y: swing, z: 0 };
+        poseMap['ValveBiped.Bip01_L_Calf'] = { x: 0, y: -kneeL, z: 0 };
+        poseMap['ValveBiped.Bip01_R_Thigh'] = { x: 0, y: -swing, z: 0 };
+        poseMap['ValveBiped.Bip01_R_Calf'] = { x: 0, y: -kneeR, z: 0 };
+        poseMap['ValveBiped.Bip01_L_UpperArm'] = { x: 0, y: -swing * 0.7, z: -26 };
+        poseMap['ValveBiped.Bip01_R_UpperArm'] = { x: 0, y: swing * 0.7, z: 26 };
+      } else if (preset === 'run') {
+        const swing = Math.sin(t) * 44;
+        const kneeL = Math.max(0, Math.sin(t + 0.6)) * 65;
+        const kneeR = Math.max(0, Math.sin(t + Math.PI + 0.6)) * 65;
+        poseMap['ValveBiped.Bip01_Spine1'] = { x: 0, y: 12, z: 0 };
+        poseMap['ValveBiped.Bip01_L_Thigh'] = { x: 0, y: swing, z: 0 };
+        poseMap['ValveBiped.Bip01_L_Calf'] = { x: 0, y: -kneeL, z: 0 };
+        poseMap['ValveBiped.Bip01_R_Thigh'] = { x: 0, y: -swing, z: 0 };
+        poseMap['ValveBiped.Bip01_R_Calf'] = { x: 0, y: -kneeR, z: 0 };
+        poseMap['ValveBiped.Bip01_L_UpperArm'] = { x: 0, y: -swing * 0.9, z: -22 };
+        poseMap['ValveBiped.Bip01_L_Forearm'] = { x: 0, y: -55, z: 0 };
+        poseMap['ValveBiped.Bip01_R_UpperArm'] = { x: 0, y: swing * 0.9, z: 22 };
+        poseMap['ValveBiped.Bip01_R_Forearm'] = { x: 0, y: -55, z: 0 };
+      } else if (preset === 'gesture') {
+        poseMap['ValveBiped.Bip01_Head1'] = { x: 0, y: Math.sin(t * 2) * 12, z: 0 };
+        poseMap['ValveBiped.Bip01_R_UpperArm'] = { x: -15, y: 30, z: 32 };
+        poseMap['ValveBiped.Bip01_R_Forearm'] = { x: 0, y: -48 + Math.sin(t) * 18, z: 0 };
+        poseMap['ValveBiped.Bip01_L_UpperArm'] = { x: 0, y: 0, z: -28 };
+      }
+
+      // Overlay any custom user keyframes
+      const customFrame = state.customKeyframes[frame];
+      if (customFrame) {
+        Object.keys(customFrame).forEach(bName => {
+          poseMap[bName] = { ...customFrame[bName] };
+        });
+      }
+
+      Object.entries(poseMap).forEach(([bName, rot]) => {
+        const bDef = state.boneMap[bName];
+        if (bDef) {
+          bDef.poseRot = { ...rot };
+        }
+      });
+    }
+
+    function setTimelineFrame(frameIdx) {
+      state.currentFrame = Math.max(0, Math.min(state.totalFrames, frameIdx));
+      document.getElementById('timelineSlider').value = state.currentFrame;
+
+      const sec = (state.currentFrame / state.fps).toFixed(2);
+      const padF = String(state.currentFrame).padStart(2, '0');
+      document.getElementById('timecodeDisplay').textContent = `00:${sec.padStart(5, '0')} | F:${padF}`;
+      document.getElementById('frameCountLabel').textContent = `${state.currentFrame} / ${state.totalFrames} (${state.fps} FPS)`;
+
+      evaluateProceduralPose(state.activeAnimPreset, state.currentFrame, state.totalFrames);
+      updateSkeletonTransformsOnly();
+      updateSelectedBoneInspector();
+      highlightActiveFrameStripCard();
+    }
+
+    /**
+     * Client-side Video Frame Extractor (breaks uploaded MP4/WebM into discrete frames like ffmpeg)
+     */
+    async function extractFramesFromVideoFile(file) {
+      if (!file) return;
+      const video = document.getElementById('hiddenRefVideo');
+      const url = URL.createObjectURL(file);
+      video.src = url;
+
+      document.getElementById('videoStatusLabel').textContent = 'Extracting...';
+      showToast(`Extracting frames from ${file.name} at ${state.fps} FPS...`);
+
+      await new Promise((resolve) => {
+        video.onloadedmetadata = () => resolve();
+      });
+
+      const duration = Math.min(video.duration || 2.0, 4.0); // Cap at 4s (~96 frames) for smooth browser memory
+      const frameCount = Math.max(8, Math.min(60, Math.floor(duration * state.fps)));
+      state.totalFrames = frameCount;
+      document.getElementById('timelineSlider').max = frameCount;
+
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = 96;
+      thumbCanvas.height = 64;
+      const ctx = thumbCanvas.getContext('2d');
+
+      state.extractedVideoFrames = [];
+
+      for (let i = 0; i <= frameCount; i++) {
+        const targetTime = (i / frameCount) * duration;
+        video.currentTime = targetTime;
+        await new Promise((res) => {
+          video.onseeked = () => res();
+        });
+        ctx.drawImage(video, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        state.extractedVideoFrames.push({
+          frameIdx: i,
+          timeSec: targetTime.toFixed(2),
+          dataUrl: thumbCanvas.toDataURL('image/jpeg', 0.7)
+        });
+      }
+
+      document.getElementById('videoStatusLabel').textContent = `${file.name} (${frameCount}f)`;
+      renderFrameStripUI();
+      setTimelineFrame(0);
+      showToast(`Extracted ${frameCount + 1} frames from video!`);
+    }
+
+    function renderFrameStripUI() {
+      const container = document.getElementById('frameStripContainer');
+      container.innerHTML = '';
+
+      if (state.extractedVideoFrames.length > 0) {
+        state.extractedVideoFrames.forEach((vf) => {
+          const card = document.createElement('button');
+          card.className = `frame-card shrink-0 w-20 h-16 rounded border border-valve-border bg-valve-surface overflow-hidden flex flex-col items-center justify-between p-0.5 hover:border-amber-400 transition`;
+          card.dataset.frame = vf.frameIdx;
+          card.innerHTML = `
+            <img src="${vf.dataUrl}" class="w-full h-11 object-cover rounded-sm" />
+            <span class="font-mono text-[9px] text-slate-300">F:${vf.frameIdx} (${vf.timeSec}s)</span>
+          `;
+          card.onclick = () => setTimelineFrame(vf.frameIdx);
+          container.appendChild(card);
+        });
+      } else {
+        // Show standard timeline frame markers
+        for (let i = 0; i <= state.totalFrames; i++) {
+          const hasKey = Boolean(state.customKeyframes[i]);
+          const card = document.createElement('button');
+          card.className = `frame-card shrink-0 w-12 h-16 rounded border ${hasKey ? 'border-cyan-400 bg-cyan-950/40' : 'border-valve-border bg-valve-surface'} flex flex-col items-center justify-center gap-1 hover:border-amber-400 transition`;
+          card.dataset.frame = i;
+          card.innerHTML = `
+            <span class="font-mono text-[10px] font-bold ${hasKey ? 'text-cyan-300' : 'text-slate-300'}">F${String(i).padStart(2, '0')}</span>
+            <span class="font-mono text-[9px] text-slate-500">${(i / state.fps).toFixed(2)}s</span>
+            ${hasKey ? '<i class="fa-solid fa-key text-[8px] text-cyan-400"></i>' : ''}
+          `;
+          card.onclick = () => setTimelineFrame(i);
+          container.appendChild(card);
+        }
+      }
+      highlightActiveFrameStripCard();
+    }
+
+    function highlightActiveFrameStripCard() {
+      document.querySelectorAll('.frame-card').forEach(el => {
+        const f = Number(el.dataset.frame);
+        if (f === state.currentFrame) {
+          el.classList.add('ring-2', 'ring-amber-400');
+        } else {
+          el.classList.remove('ring-2', 'ring-amber-400');
+        }
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 8. VALVE SOURCE 1 SDK EXPORTER (.QC + REFERENCE.SMD + ANIM.SMD)
+     * ============================================================================
+     */
+    function generateFullQCString() {
+      const modelName = document.getElementById('exportModelNameInput')?.value || 'characters/crimewars/boss_01.mdl';
+      const defineBonesLines = state.boneDefs.map(formatSingleDefineBone).join('\n');
+
+      return `// Generated by SourceBiped Rig & SMD Studio (Source 1 SDK / Mapbase)
+// Reference template: https://github.com/mapbase-source/mapbase-model-src
+
+$modelname "${modelName}"
+
+$bodygroup "studio"
+{
+\tstudio "reference.smd"
+}
+
+$surfaceprop "flesh"
+$contents "solid"
+$eyeposition 0 0 70
+$cdmaterials "models/characters/crimewars/"
+
+// ============================================================================
+// ValveBiped Skeleton Hierarchy & Proportions (${state.boneDefs.length} Bones)
+// ============================================================================
+${defineBonesLines}
+
+${VALVE_ATTACHMENTS_AND_BONEMERGE}
+
+// ============================================================================
+// Animation Sequences
+// ============================================================================
+$sequence "idle" {
+\t"anim_sequence.smd"
+\tfps ${state.fps}
+\tloop
+\tactivity "ACT_IDLE" 1
+}
+`;
+    }
+
+    function generateReferenceSMDString() {
+      // Temporarily reset pose to bind pose so reference.smd exports clean rest geometry
+      const savedPoses = state.boneDefs.map(b => ({ ...b.poseRot }));
+      state.boneDefs.forEach(b => b.poseRot = { x: 0, y: 0, z: 0 });
+      updateSkeletonTransformsOnly();
+
+      const lines = ['version 1', 'nodes'];
+
+      // 1. NODES section
+      state.boneDefs.forEach((bDef, idx) => {
+        const parentIdx = bDef.parentName && state.boneMap[bDef.parentName]
+          ? state.boneMap[bDef.parentName].id
+          : -1;
+        lines.push(`  ${idx} "${bDef.name}" ${parentIdx}`);
+      });
+      lines.push('end');
+
+      // 2. SKELETON section (time 0 bind pose)
+      lines.push('skeleton');
+      lines.push('  time 0');
+      state.boneDefs.forEach((bDef, idx) => {
+        const rx = degToRad(bDef.rot.x).toFixed(6);
+        const ry = degToRad(bDef.rot.y).toFixed(6);
+        const rz = degToRad(bDef.rot.z).toFixed(6);
+        lines.push(`    ${idx} ${bDef.pos.x.toFixed(6)} ${bDef.pos.y.toFixed(6)} ${bDef.pos.z.toFixed(6)} ${rx} ${ry} ${rz}`);
+      });
+      lines.push('end');
+
+      // 3. TRIANGLES section (strictly <= 3 bone links per vertex)
+      lines.push('triangles');
+      if (state.skinnedGeometry) {
+        const posAttr = state.skinnedGeometry.attributes.position;
+        const normAttr = state.skinnedGeometry.attributes.normal;
+        const uvAttr = state.skinnedGeometry.attributes.uv;
+        const vertCount = posAttr.count;
+
+        for (let v = 0; v < vertCount; v += 3) {
+          if (v + 2 >= vertCount) break;
+          lines.push('material_01');
+          for (let k = 0; k < 3; k++) {
+            const vi = v + k;
+            const pThree = new THREE.Vector3().fromBufferAttribute(posAttr, vi);
+            const nThree = new THREE.Vector3().fromBufferAttribute(normAttr, vi);
+            const pSrc = threeToSourcePos(pThree);
+            const nSrc = threeToSourcePos(nThree).normalize ? threeToSourcePos(nThree) : threeToSourcePos(nThree);
+            const u = uvAttr ? uvAttr.getX(vi) : 0;
+            const vTex = uvAttr ? uvAttr.getY(vi) : 0;
+
+            // Enforce Valve SMD <= 3 bone links
+            const enforced = enforceStrict3BoneLimit(state.vertexWeights[vi] || [{ boneIdx: 0, weight: 1.0 }]);
+            const links = enforced.links;
+            const primaryBone = links[0].boneIdx;
+            const linksStr = links.map(l => `${l.boneIdx} ${l.weight.toFixed(6)}`).join(' ');
+
+            lines.push(
+              `  ${primaryBone} ${pSrc.x.toFixed(6)} ${pSrc.y.toFixed(6)} ${pSrc.z.toFixed(6)} ` +
+              `${nSrc.x.toFixed(6)} ${nSrc.y.toFixed(6)} ${nSrc.z.toFixed(6)} ` +
+              `${u.toFixed(6)} ${vTex.toFixed(6)} ${links.length} ${linksStr}`
+            );
+          }
+        }
+      }
+      lines.push('end');
+
+      // Restore current frame pose
+      state.boneDefs.forEach((b, i) => b.poseRot = savedPoses[i]);
+      updateSkeletonTransformsOnly();
+
+      return lines.join('\n');
+    }
+
+    function generateAnimationSMDString() {
+      const lines = ['version 1', 'nodes'];
+      state.boneDefs.forEach((bDef, idx) => {
+        const parentIdx = bDef.parentName && state.boneMap[bDef.parentName]
+          ? state.boneMap[bDef.parentName].id
+          : -1;
+        lines.push(`  ${idx} "${bDef.name}" ${parentIdx}`);
+      });
+      lines.push('end', 'skeleton');
+
+      const sampleFrames = Math.min(state.totalFrames, 30);
+      for (let f = 0; f <= sampleFrames; f++) {
+        evaluateProceduralPose(state.activeAnimPreset, f, sampleFrames);
+        lines.push(`  time ${f}`);
+        state.boneDefs.forEach((bDef, idx) => {
+          const rx = degToRad(bDef.rot.x + bDef.poseRot.x).toFixed(6);
+          const ry = degToRad(bDef.rot.y + bDef.poseRot.y).toFixed(6);
+          const rz = degToRad(bDef.rot.z + bDef.poseRot.z).toFixed(6);
+          lines.push(`    ${idx} ${bDef.pos.x.toFixed(6)} ${bDef.pos.y.toFixed(6)} ${bDef.pos.z.toFixed(6)} ${rx} ${ry} ${rz}`);
+        });
+      }
+      lines.push('end');
+
+      // Restore active frame
+      setTimelineFrame(state.currentFrame);
+      return lines.join('\n');
+    }
+
+    function downloadTextFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    function copyTextToClipboardFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied to clipboard!');
+      } catch (e) {
+        showToast('Unable to copy automatically.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    /**
+     * ============================================================================
+     * 9. UI RENDERING & INTERACTIVITY WIRING
+     * ============================================================================
+     */
+    function renderBoneTreeUI(filterStr = '') {
+      const container = document.getElementById('boneTreeContainer');
+      container.innerHTML = '';
+      const q = filterStr.toLowerCase().trim();
+
+      // Compute depth per bone
+      const getDepth = (bDef) => {
+        let d = 0;
+        let cur = bDef;
+        while (cur && cur.parentName && state.boneMap[cur.parentName] && d < 12) {
+          d++;
+          cur = state.boneMap[cur.parentName];
+        }
+        return d;
+      };
+
+      state.boneDefs.forEach((bDef, idx) => {
+        if (q && !bDef.name.toLowerCase().includes(q)) return;
+        const depth = getDepth(bDef);
+        const isSelected = idx === state.selectedBoneIdx;
+
+        const row = document.createElement('button');
+        row.className = `w-full text-left px-2 py-1 rounded flex items-center justify-between transition ${
+          isSelected
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold'
+            : 'text-slate-300 hover:bg-valve-surface'
+        }`;
+        row.style.paddingLeft = `${8 + depth * 10}px`;
+        row.innerHTML = `
+          <span class="truncate"><span class="text-slate-500 mr-1">${idx}:</span>${bDef.name.replace('ValveBiped.', '')}</span>
+          <span class="text-[9px] text-slate-500 shrink-0">${bDef.pos.x.toFixed(1)}</span>
+        `;
+        row.onclick = () => selectBone(idx);
+        container.appendChild(row);
+      });
+    }
+
+    function selectBone(idx) {
+      if (idx < 0 || idx >= state.boneDefs.length) return;
+      state.selectedBoneIdx = idx;
+      updateSkeletonLines();
+      renderBoneTreeUI(document.getElementById('boneSearchInput').value);
+      updateSelectedBoneInspector();
+      if (state.viewMode === 'weights') {
+        updateVertexColorVisualization();
+      }
+
+      // Attach TransformControls gizmo to selected bone
+      if (transformControls && state.boneObjects[idx] && !state.showPins) {
+        transformControls.attach(state.boneObjects[idx]);
+      }
+    }
+
+    function updateSelectedBoneInspector() {
+      const bDef = state.boneDefs[state.selectedBoneIdx];
+      if (!bDef) return;
+
+      document.getElementById('inspBoneIndex').textContent = `ID: ${bDef.id}`;
+      document.getElementById('inspBoneName').textContent = bDef.name;
+      document.getElementById('inspBoneParent').textContent = bDef.parentName ? `Parent: "${bDef.parentName}"` : 'Parent: "" (Root)';
+
+      document.getElementById('bonePosX').value = bDef.pos.x.toFixed(3);
+      document.getElementById('bonePosY').value = bDef.pos.y.toFixed(3);
+      document.getElementById('bonePosZ').value = bDef.pos.z.toFixed(3);
+
+      document.getElementById('boneBindRx').value = bDef.rot.x.toFixed(2);
+      document.getElementById('boneBindRy').value = bDef.rot.y.toFixed(2);
+      document.getElementById('boneBindRz').value = bDef.rot.z.toFixed(2);
+
+      document.getElementById('sliderPoseX').value = bDef.poseRot.x;
+      document.getElementById('sliderPoseY').value = bDef.poseRot.y;
+      document.getElementById('sliderPoseZ').value = bDef.poseRot.z;
+      document.getElementById('lblPoseX').textContent = `${Math.round(bDef.poseRot.x)}°`;
+      document.getElementById('lblPoseY').textContent = `${Math.round(bDef.poseRot.y)}°`;
+      document.getElementById('lblPoseZ').textContent = `${Math.round(bDef.poseRot.z)}°`;
+
+      document.getElementById('liveSingleDefineBone').textContent = formatSingleDefineBone(bDef);
+    }
+
+    function updateLiveQCText() {
+      const el = document.getElementById('liveQCTextarea');
+      if (el) el.value = generateFullQCString();
+    }
+
+    function updateVertexInspectorUI(vertIdx) {
+      state.selectedVertexIdx = vertIdx;
+      document.getElementById('inspVertId').textContent = `Vert #${vertIdx}`;
+      const listEl = document.getElementById('vertexLinksList');
+      const links = state.vertexWeights[vertIdx] || [];
+
+      listEl.innerHTML = links.map((l, i) => {
+        const bName = state.boneDefs[l.boneIdx]?.name || `Bone_${l.boneIdx}`;
+        const pct = (l.weight * 100).toFixed(1);
+        return `
+          <div class="bg-valve-bg p-1.5 rounded border border-valve-border space-y-1">
+            <div class="flex justify-between text-[10px]">
+              <span class="text-amber-300 truncate max-w-[170px]">[${l.boneIdx}] ${bName.replace('ValveBiped.', '')}</span>
+              <span class="text-emerald-400 font-bold">${l.weight.toFixed(4)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-amber-500 to-emerald-400" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLandmarkPinListUI() {
+      const container = document.getElementById('landmarkPinList');
+      container.innerHTML = '';
+      LANDMARK_DEFS.forEach((ldef) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-valve-surface px-2.5 py-1.5 rounded border border-valve-border text-[11px]';
+        row.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${ldef.color}"></span>
+            <span class="text-slate-200 font-medium">${ldef.label}</span>
+          </div>
+          <span class="font-mono text-[10px] text-slate-400">${ldef.boneName.replace('ValveBiped.Bip01_', '')}</span>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 10. THREE.JS WEBGL VIEWPORT INITIALIZATION & INTERACTION LOOP
+     * ============================================================================
+     */
+    function initThreeViewport() {
+      const container = document.getElementById('viewportContainer');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x111317);
+      scene.fog = new THREE.FogExp2(0x111317, 0.0022);
+
+      camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.5, 2000);
+      camera.position.set(68, 52, 85);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls
+      orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+      orbitControls.target.set(0, 36, 0);
+      orbitControls.enableDamping = true;
+      orbitControls.dampingFactor = 0.08;
+      orbitControls.update();
+
+      // TransformControls for interactive bone posing / offset adjustment / landmark pins
+      transformControls = new THREE.TransformControls(camera, renderer.domElement);
+      transformControls.setSize(0.65);
+      transformControls.setMode('rotate');
+      scene.add(transformControls);
+
+      transformControls.addEventListener('dragging-changed', (event) => {
+        orbitControls.enabled = !event.value;
+      });
+
+      transformControls.addEventListener('objectChange', () => {
+        const obj = transformControls.object;
+        if (!obj) return;
+
+        // If dragging a Landmark Pin
+        if (obj.userData.isLandmarkPin) {
+          const ldef = obj.userData.landmarkDef;
+          if (state.mirrorPins && ldef.sym) {
+            const symPin = landmarkMeshes.find(m => m.userData.landmarkDef.id === ldef.sym);
+            if (symPin) {
+              symPin.position.set(-obj.position.x, obj.position.y, obj.position.z);
+            }
+          }
+          return;
+        }
+
+        // If manipulating a ValveBiped bone directly
+        const bIdx = obj.userData.boneIdx;
+        if (bIdx !== undefined) {
+          const bDef = state.boneDefs[bIdx];
+          if (transformControls.getMode() === 'translate') {
+            const srcPos = threeToSourcePos(obj.position);
+            bDef.pos.x = srcPos.x;
+            bDef.pos.y = srcPos.y;
+            bDef.pos.z = srcPos.z;
+            skeletonHelperGroup.updateMatrixWorld(true);
+            updateSkeletonLines();
+            captureBindPoseMatrices();
+            deformMeshWithSkinning();
+          } else {
+            // Compute delta pose Euler from base quaternion
+            const qBase = sourceEulerToThreeQuat(bDef.rot.x, bDef.rot.y, bDef.rot.z);
+            const qDelta = qBase.clone().invert().multiply(obj.quaternion);
+            const e = new THREE.Euler().setFromQuaternion(qDelta, 'XYZ');
+            bDef.poseRot.x = radToDeg(e.x);
+            bDef.poseRot.y = radToDeg(e.y);
+            bDef.poseRot.z = radToDeg(e.z);
+            skeletonHelperGroup.updateMatrixWorld(true);
+            updateSkeletonLines();
+            deformMeshWithSkinning();
+          }
+          updateSelectedBoneInspector();
+          updateLiveQCText();
+        }
+      });
+
+      // HLMV-inspired Studio Lighting
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      keyLight.position.set(55, 110, 75);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      rimLight.position.set(-65, 65, -75);
+      scene.add(rimLight);
+
+      // Source Hammer Scale Reference Grid (16-unit subdivisions, 128x128 total)
+      const gridHelper = new THREE.GridHelper(128, 16, 0xf59e0b, 0x262b34);
+      scene.add(gridHelper);
+
+      // Standard Source Human 72-Hammer-Unit Height Reference Cage
+      const cageGeo = new THREE.BoxGeometry(32, 72, 32);
+      const cageEdges = new THREE.EdgesGeometry(cageGeo);
+      const cageLines = new THREE.LineSegments(
+        cageEdges,
+        new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.45 })
+      );
+      cageLines.position.set(0, 36, 0);
+      scene.add(cageLines);
+
+      // Axis indicator (Source Forward +Z in Three, Up +Y, Right +X)
+      const axesHelper = new THREE.AxesHelper(16);
+      scene.add(axesHelper);
+
+      // 3D Weight Paint Brush Cursor Sphere
+      brushCursorMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(state.brushRadius, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.55 })
+      );
+      brushCursorMesh.visible = false;
+      scene.add(brushCursorMesh);
+
+      // Selected Vertex Marker
+      selectedVertexMarker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, depthTest: false })
+      );
+      selectedVertexMarker.visible = false;
+      selectedVertexMarker.renderOrder = 1010;
+      scene.add(selectedVertexMarker);
+
+      // Pointer & Raycasting Events for Bone Selection, Vertex Inspection, & Weight Painting
+      const domElem = renderer.domElement;
+
+      domElem.addEventListener('pointermove', (e) => {
+        const rect = domElem.getBoundingClientRect();
+        mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        if (state.paintMode && state.activeMeshGroup) {
+          raycaster.setFromCamera(mouseNDC, camera);
+          const hits = raycaster.intersectObjects(state.activeMeshGroup.children, true);
+          if (hits.length > 0) {
+            brushCursorMesh.visible = true;
+            brushCursorMesh.position.copy(hits[0].point);
+            brushCursorMesh.scale.setScalar(state.brushRadius / 6.0);
+            if (isPainting) {
+              applyWeightBrushAtPoint(hits[0].point);
+            }
+          } else {
+            brushCursorMesh.visible = false;
+          }
+        } else {
+          brushCursorMesh.visible = false;
+        }
+      });
+
+      domElem.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        const rect = domElem.getBoundingClientRect();
+        mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouseNDC, camera);
+
+        // 1. Weight Paint Stroke
+        if (state.paintMode && state.activeMeshGroup) {
+          const hits = raycaster.intersectObjects(state.activeMeshGroup.children, true);
+          if (hits.length > 0) {
+            isPainting = true;
+            orbitControls.enabled = false;
+            applyWeightBrushAtPoint(hits[0].point);
+            return;
+          }
+        }
+
+        // 2. Landmark Pin Selection
+        if (state.showPins && landmarkMeshes.length > 0) {
+          const pinHits = raycaster.intersectObjects(landmarkMeshes, false);
+          if (pinHits.length > 0) {
+            transformControls.setMode('translate');
+            transformControls.attach(pinHits[0].object);
+            return;
+          }
+        }
+
+        // 3. Bone Joint Handle Selection
+        if (state.skeletonMode !== 'none' && boneJointMeshes.length > 0) {
+          const jointHits = raycaster.intersectObjects(boneJointMeshes, false);
+          if (jointHits.length > 0) {
+            const bIdx = jointHits[0].object.userData.boneIdx;
+            selectBone(bIdx);
+            return;
+          }
+        }
+
+        // 4. Mesh Vertex Inspection (Inspect ≤3 SMD weights)
+        if (state.activeMeshGroup) {
+          const meshHits = raycaster.intersectObjects(state.activeMeshGroup.children, true);
+          if (meshHits.length > 0 && meshHits[0].face) {
+            const vIdx = meshHits[0].face.a;
+            const posAttr = state.skinnedGeometry.attributes.position;
+            selectedVertexMarker.position.fromBufferAttribute(posAttr, vIdx);
+            selectedVertexMarker.visible = true;
+            updateVertexInspectorUI(vIdx);
+          }
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (isPainting) {
+          isPainting = false;
+          orbitControls.enabled = true;
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (!container) return;
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+    }
+
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+
+      if (state.isPlaying) {
+        const interval = 1000 / state.fps;
+        if (now - state.lastFrameTime >= interval) {
+          state.lastFrameTime = now;
+          const nextFrame = (state.currentFrame + 1) % (state.totalFrames + 1);
+          setTimelineFrame(nextFrame);
+        }
+      }
+
+      orbitControls.update();
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * ============================================================================
+     * 11. WIRE ALL DOM CONTROLS & EVENT LISTENERS
+     * ============================================================================
+     */
+    function bindUIEvents() {
+      // Left Sidebar Tabs
+      document.querySelectorAll('.left-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.left-tab').forEach(b => {
+            b.classList.remove('active', 'border-amber-500', 'text-amber-400');
+            b.classList.add('border-transparent', 'text-slate-400');
+          });
+          btn.classList.add('active', 'border-amber-500', 'text-amber-400');
+          btn.classList.remove('border-transparent', 'text-slate-400');
+
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.left-tab-pane').forEach(p => p.classList.add('hidden'));
+          document.getElementById(`left-tab-${target}`).classList.remove('hidden');
+        });
+      });
+
+      // Right Sidebar Tabs
+      document.querySelectorAll('.right-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.right-tab').forEach(b => {
+            b.classList.remove('active', 'border-amber-500', 'text-amber-400');
+            b.classList.add('border-transparent', 'text-slate-400');
+          });
+          btn.classList.add('active', 'border-amber-500', 'text-amber-400');
+          btn.classList.remove('border-transparent', 'text-slate-400');
+
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.right-tab-pane').forEach(p => p.classList.add('hidden'));
+          document.getElementById(`right-tab-${target}`).classList.remove('hidden');
+          if (target === 'qc') updateLiveQCText();
+        });
+      });
+
+      // GLB / GLTF File Picker & Drag-and-Drop
+      const glbInput = document.getElementById('glbFileInput');
+      const dropZone = document.getElementById('dropZone');
+      glbInput.addEventListener('change', (e) => handleGLBFileUpload(e.target.files[0]));
+      dropZone.addEventListener('click', () => glbInput.click());
+      dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-amber-500'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-amber-500'));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-amber-500');
+        if (e.dataTransfer.files[0]) handleGLBFileUpload(e.dataTransfer.files[0]);
+      });
+
+      // Dummy Reset & Auto-Weight
+      document.getElementById('btnResetDummy').addEventListener('click', () => {
+        createProceduralCrimeWarsDummy();
+        showToast('Loaded CrimeWars 72-HU Humanoid Dummy Mesh');
+      });
+
+      document.getElementById('btnAutoWeight').addEventListener('click', () => {
+        computeAutoWeightsMax3();
+        showToast('Auto-Rigged with strict Valve SMD 3-bone-per-vertex limit!');
+      });
+
+      // Skeleton Mode Selector
+      document.getElementById('skeletonModeSelect').addEventListener('change', (e) => {
+        state.skeletonMode = e.target.value;
+        if (state.skeletonMode === 'valvebiped') {
+          state.boneDefs = parseDefineBonesText(DEFAULT_QC_DEFINEBONES);
+          buildValveSkeletonHierarchy();
+          computeAutoWeightsMax3();
+        } else if (state.skeletonMode === 'none') {
+          updateSkeletonLines();
+          transformControls.detach();
+          showToast('Static Mesh Mode (No Skeleton)');
+        }
+      });
+
+      // Scale & Alignment Controls
+      const applyUserMeshTransform = () => {
+        if (!state.activeMeshGroup) return;
+        state.activeMeshGroup.scale.setScalar(state.meshScale);
+        state.activeMeshGroup.position.set(0, state.meshOffsetZ, 0);
+        state.activeMeshGroup.rotation.set(
+          degToRad(state.meshRot.x),
+          degToRad(state.meshRot.y),
+          degToRad(state.meshRot.z)
+        );
+        document.getElementById('valModelScale').textContent = `${state.meshScale.toFixed(2)}x`;
+        document.getElementById('valOffsetZ').textContent = `${state.meshOffsetZ.toFixed(1)} HU`;
+      };
+
+      document.getElementById('sliderModelScale').addEventListener('input', (e) => {
+        state.meshScale = parseFloat(e.target.value);
+        applyUserMeshTransform();
+      });
+
+      document.querySelectorAll('.scale-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.meshScale = parseFloat(btn.dataset.scale);
+          document.getElementById('sliderModelScale').value = state.meshScale;
+          applyUserMeshTransform();
+        });
+      });
+
+      document.getElementById('sliderOffsetZ').addEventListener('input', (e) => {
+        state.meshOffsetZ = parseFloat(e.target.value);
+        applyUserMeshTransform();
+      });
+
+      ['X', 'Y', 'Z'].forEach(axis => {
+        document.getElementById(`inputRot${axis}`).addEventListener('input', (e) => {
+          state.meshRot[axis.toLowerCase()] = parseFloat(e.target.value) || 0;
+          applyUserMeshTransform();
+        });
+      });
+
+      document.getElementById('btnToggleZUp').addEventListener('click', () => {
+        state.meshRot.x = state.meshRot.x === 0 ? -90 : 0;
+        document.getElementById('inputRotX').value = state.meshRot.x;
+        applyUserMeshTransform();
+      });
+
+      document.getElementById('btnAutoFitToRig').addEventListener('click', () => {
+        if (!state.skinnedGeometry) return;
+        // Bake current transform into originalPositions scaled to 72 HU
+        state.skinnedGeometry.computeBoundingBox();
+        const bb = state.skinnedGeometry.boundingBox;
+        const h = bb.max.y - bb.min.y;
+        if (h > 0.001) {
+          const factor = 72.0 / h;
+          const posAttr = state.skinnedGeometry.attributes.position;
+          for (let i = 0; i < posAttr.count; i++) {
+            state.originalPositions[i * 3] *= factor;
+            state.originalPositions[i * 3 + 1] = (state.originalPositions[i * 3 + 1] - bb.min.y) * factor;
+            state.originalPositions[i * 3 + 2] *= factor;
+          }
+          state.meshScale = 1.0;
+          state.meshOffsetZ = 0.0;
+          document.getElementById('sliderModelScale').value = 1;
+          applyUserMeshTransform();
+          computeAutoWeightsMax3();
+          updateMeshHeightHUD();
+          showToast('Fitted mesh height to 72.0 Source Hammer Units');
+        }
+      });
+
+      document.getElementById('btnResetTransform').addEventListener('click', () => {
+        state.meshScale = 1.0;
+        state.meshOffsetZ = 0.0;
+        state.meshRot = { x: 0, y: 0, z: 0 };
+        document.getElementById('sliderModelScale').value = 1;
+        document.getElementById('sliderOffsetZ').value = 0;
+        document.getElementById('inputRotX').value = 0;
+        document.getElementById('inputRotY').value = 0;
+        document.getElementById('inputRotZ').value = 0;
+        applyUserMeshTransform();
+      });
+
+      document.getElementById('btnBakeBindPose').addEventListener('click', () => {
+        // Bakes current bone pose into bind pose and re-skins
+        const posAttr = state.skinnedGeometry.attributes.position;
+        const normAttr = state.skinnedGeometry.attributes.normal;
+        state.originalPositions.set(posAttr.array);
+        state.originalNormals.set(normAttr.array);
+        captureBindPoseMatrices();
+        showToast('Baked current mesh & skeleton state as new SMD Bind Pose');
+      });
+
+      document.getElementById('btnResetPose').addEventListener('click', () => {
+        state.activeAnimPreset = 'bind';
+        document.getElementById('presetAnimSelect').value = 'bind';
+        state.boneDefs.forEach(b => b.poseRot = { x: 0, y: 0, z: 0 });
+        updateSkeletonTransformsOnly();
+        updateSelectedBoneInspector();
+      });
+
+      // Bone Search Filter
+      document.getElementById('boneSearchInput').addEventListener('input', (e) => {
+        renderBoneTreeUI(e.target.value);
+      });
+
+      // Landmark Pins
+      document.getElementById('chkShowPins').addEventListener('change', (e) => {
+        state.showPins = e.target.checked;
+        if (landmarkGroup) landmarkGroup.visible = state.showPins;
+        if (!state.showPins && state.boneObjects[state.selectedBoneIdx]) {
+          transformControls.setMode(state.gizmoMode);
+          transformControls.attach(state.boneObjects[state.selectedBoneIdx]);
+        }
+      });
+      document.getElementById('chkMirrorPins').addEventListener('change', (e) => {
+        state.mirrorPins = e.target.checked;
+      });
+      document.getElementById('btnApplyPinsToBones').addEventListener('click', applyLandmarkPinsToBones);
+
+      // Viewport View Modes & Gizmos
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.view-mode-btn').forEach(b => {
+            b.classList.remove('bg-amber-500', 'text-black', 'font-semibold');
+            b.classList.add('text-slate-300');
+          });
+          btn.classList.add('bg-amber-500', 'text-black', 'font-semibold');
+          btn.classList.remove('text-slate-300');
+          state.viewMode = btn.dataset.mode;
+          updateVertexColorVisualization();
+        });
+      });
+
+      document.getElementById('btnViewWire').addEventListener('click', (e) => {
+        state.wireframe = !state.wireframe;
+        if (state.skinnedMaterial) state.skinnedMaterial.wireframe = state.wireframe;
+        e.currentTarget.classList.toggle('text-amber-400', state.wireframe);
+      });
+
+      document.getElementById('btnViewXray').addEventListener('click', (e) => {
+        state.xrayRig = !state.xrayRig;
+        updateSkeletonLines();
+        e.currentTarget.classList.toggle('bg-cyan-500/20', state.xrayRig);
+        e.currentTarget.classList.toggle('text-cyan-300', state.xrayRig);
+      });
+
+      document.querySelectorAll('.gizmo-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.gizmo-btn').forEach(b => {
+            b.classList.remove('bg-valve-surface', 'text-amber-400', 'border', 'border-amber-500/40');
+            b.classList.add('text-slate-300');
+          });
+          btn.classList.add('bg-valve-surface', 'text-amber-400', 'border', 'border-amber-500/40');
+          state.gizmoMode = btn.dataset.gizmo;
+          transformControls.setMode(state.gizmoMode);
+        });
+      });
+
+      document.querySelectorAll('.cam-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.cam;
+          orbitControls.target.set(0, 36, 0);
+          if (p === 'front') camera.position.set(0, 42, 105);
+          else if (p === 'side') camera.position.set(105, 42, 0);
+          else camera.position.set(68, 52, 85);
+          orbitControls.update();
+        });
+      });
+
+      // Right Inspector: Bone Pos & Bind Angles & Pose Sliders
+      ['X', 'Y', 'Z'].forEach(axis => {
+        const key = axis.toLowerCase();
+        document.getElementById(`bonePos${axis}`).addEventListener('input', (e) => {
+          const bDef = state.boneDefs[state.selectedBoneIdx];
+          if (!bDef) return;
+          bDef.pos[key] = parseFloat(e.target.value) || 0;
+          updateSkeletonTransformsOnly();
+          captureBindPoseMatrices();
+          deformMeshWithSkinning();
+          updateSelectedBoneInspector();
+          updateLiveQCText();
+        });
+
+        document.getElementById(`boneBindR${key}`).addEventListener('input', (e) => {
+          const bDef = state.boneDefs[state.selectedBoneIdx];
+          if (!bDef) return;
+          bDef.rot[key] = parseFloat(e.target.value) || 0;
+          updateSkeletonTransformsOnly();
+          captureBindPoseMatrices();
+          deformMeshWithSkinning();
+          updateSelectedBoneInspector();
+          updateLiveQCText();
+        });
+
+        document.getElementById(`sliderPose${axis}`).addEventListener('input', (e) => {
+          const bDef = state.boneDefs[state.selectedBoneIdx];
+          if (!bDef) return;
+          bDef.poseRot[key] = parseFloat(e.target.value) || 0;
+          document.getElementById(`lblPose${axis}`).textContent = `${Math.round(bDef.poseRot[key])}°`;
+          updateSkeletonTransformsOnly();
+        });
+      });
+
+      document.getElementById('btnResetBoneOffset').addEventListener('click', () => {
+        const bDef = state.boneDefs[state.selectedBoneIdx];
+        if (!bDef) return;
+        bDef.pos = { ...bDef.defaultPos };
+        bDef.rot = { ...bDef.defaultRot };
+        updateSkeletonTransformsOnly();
+        captureBindPoseMatrices();
+        deformMeshWithSkinning();
+        updateSelectedBoneInspector();
+        updateLiveQCText();
+      });
+
+      document.getElementById('btnZeroSingleBone').addEventListener('click', () => {
+        const bDef = state.boneDefs[state.selectedBoneIdx];
+        if (!bDef) return;
+        bDef.poseRot = { x: 0, y: 0, z: 0 };
+        updateSkeletonTransformsOnly();
+        updateSelectedBoneInspector();
+      });
+
+      // Weight Paint Brush Controls
+      document.getElementById('chkPaintMode').addEventListener('change', (e) => {
+        state.paintMode = e.target.checked;
+        if (state.paintMode) {
+          state.viewMode = 'weights';
+          updateVertexColorVisualization();
+          transformControls.detach();
+          showToast('3D Weight Paint Enabled (Strictly Enforces Max 3 Bones/Vertex)');
+        } else if (state.boneObjects[state.selectedBoneIdx]) {
+          transformControls.attach(state.boneObjects[state.selectedBoneIdx]);
+        }
+      });
+
+      document.querySelectorAll('.brush-mode').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.brush-mode').forEach(b => {
+            b.classList.remove('bg-amber-500', 'text-black', 'font-semibold');
+            b.classList.add('bg-valve-bg', 'text-slate-300', 'border', 'border-valve-border');
+          });
+          btn.classList.add('bg-amber-500', 'text-black', 'font-semibold');
+          btn.classList.remove('bg-valve-bg', 'text-slate-300', 'border', 'border-valve-border');
+          state.brushMode = btn.dataset.bmode;
+        });
+      });
+
+      document.getElementById('sliderBrushRadius').addEventListener('input', (e) => {
+        state.brushRadius = parseFloat(e.target.value);
+        document.getElementById('lblBrushRadius').textContent = `${state.brushRadius.toFixed(1)} HU`;
+      });
+
+      document.getElementById('sliderBrushStrength').addEventListener('input', (e) => {
+        state.brushStrength = parseFloat(e.target.value);
+        document.getElementById('lblBrushStrength').textContent = state.brushStrength.toFixed(2);
+      });
+
+      // Timeline & Animation Controls
+      document.getElementById('presetAnimSelect').addEventListener('change', (e) => {
+        state.activeAnimPreset = e.target.value;
+        setTimelineFrame(state.currentFrame);
+      });
+
+      document.getElementById('btnPlayPause').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        document.getElementById('playIcon').className = state.isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+        document.getElementById('playText').textContent = state.isPlaying ? 'Pause' : 'Play';
+      });
+
+      document.getElementById('btnStepBack').addEventListener('click', () => {
+        state.isPlaying = false;
+        setTimelineFrame((state.currentFrame - 1 + state.totalFrames + 1) % (state.totalFrames + 1));
+      });
+
+      document.getElementById('btnStepFwd').addEventListener('click', () => {
+        state.isPlaying = false;
+        setTimelineFrame((state.currentFrame + 1) % (state.totalFrames + 1));
+      });
+
+      document.getElementById('timelineSlider').addEventListener('input', (e) => {
+        state.isPlaying = false;
+        setTimelineFrame(parseInt(e.target.value, 10));
+      });
+
+      document.getElementById('btnAddKeyframe').addEventListener('click', () => {
+        const snapshot = {};
+        state.boneDefs.forEach(b => {
+          if (Math.abs(b.poseRot.x) > 0.01 || Math.abs(b.poseRot.y) > 0.01 || Math.abs(b.poseRot.z) > 0.01) {
+            snapshot[b.name] = { ...b.poseRot };
+          }
+        });
+        state.customKeyframes[state.currentFrame] = snapshot;
+        renderFrameStripUI();
+        showToast(`Recorded Pose Keyframe at Frame ${state.currentFrame}`);
+      });
+
+      document.getElementById('videoFileInput').addEventListener('change', (e) => {
+        extractFramesFromVideoFile(e.target.files[0]);
+      });
+
+      // Copy Live QC Button
+      document.getElementById('btnCopyQC').addEventListener('click', () => {
+        copyTextToClipboardFallback(generateFullQCString());
+      });
+
+      // Modal 1: $definebone QC Parser
+      const qcModal = document.getElementById('qcParserModal');
+      document.getElementById('btnOpenQCModal').addEventListener('click', () => {
+        document.getElementById('qcParserTextarea').value = state.boneDefs.map(formatSingleDefineBone).join('\n');
+        qcModal.classList.remove('hidden');
+      });
+      document.getElementById('closeQCModal').addEventListener('click', () => qcModal.classList.add('hidden'));
+      document.getElementById('cancelQCModal').addEventListener('click', () => qcModal.classList.add('hidden'));
+      document.getElementById('btnRestoreDefaultQC').addEventListener('click', () => {
+        document.getElementById('qcParserTextarea').value = DEFAULT_QC_DEFINEBONES;
+      });
+      document.getElementById('btnApplyParsedQC').addEventListener('click', () => {
+        const parsed = parseDefineBonesText(document.getElementById('qcParserTextarea').value);
+        if (!parsed.length) {
+          showToast('No valid $definebone lines detected.');
+          return;
+        }
+        state.boneDefs = parsed;
+        state.selectedBoneIdx = 0;
+        document.getElementById('hudBones').textContent = parsed.length;
+        buildValveSkeletonHierarchy();
+        initLandmarkPins();
+        computeAutoWeightsMax3();
+        qcModal.classList.add('hidden');
+        showToast(`Parsed & applied ${parsed.length} $definebone definitions!`);
+      });
+
+      // Modal 2: Export QC & SMD
+      const exportModal = document.getElementById('exportModal');
+      let currentExportTab = 'qc';
+
+      const refreshExportPreview = () => {
+        const ta = document.getElementById('exportPreviewTextarea');
+        if (currentExportTab === 'qc') ta.value = generateFullQCString();
+        else if (currentExportTab === 'ref_smd') ta.value = generateReferenceSMDString();
+        else ta.value = generateAnimationSMDString();
+      };
+
+      document.getElementById('btnExportModal').addEventListener('click', () => {
+        refreshExportPreview();
+        exportModal.classList.remove('hidden');
+      });
+      document.getElementById('closeExportModal').addEventListener('click', () => exportModal.classList.add('hidden'));
+
+      document.querySelectorAll('.export-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.export-tab').forEach(b => {
+            b.classList.remove('active', 'bg-valve-panel', 'border-t', 'border-x', 'border-valve-border', 'text-amber-400', 'font-semibold');
+            b.classList.add('text-slate-400');
+          });
+          btn.classList.add('active', 'bg-valve-panel', 'border-t', 'border-x', 'border-valve-border', 'text-amber-400', 'font-semibold');
+          btn.classList.remove('text-slate-400');
+          currentExportTab = btn.dataset.etab;
+          refreshExportPreview();
+        });
+      });
+
+      document.getElementById('exportModelNameInput').addEventListener('input', () => {
+        if (currentExportTab === 'qc') refreshExportPreview();
+      });
+
+      document.getElementById('btnCopyExportText').addEventListener('click', () => {
+        copyTextToClipboardFallback(document.getElementById('exportPreviewTextarea').value);
+      });
+      document.getElementById('btnDownloadQC').addEventListener('click', () => {
+        downloadTextFile('crimewars_npc.qc', generateFullQCString());
+      });
+      document.getElementById('btnDownloadRefSMD').addEventListener('click', () => {
+        downloadTextFile('reference.smd', generateReferenceSMDString());
+      });
+      document.getElementById('btnDownloadAnimSMD').addEventListener('click', () => {
+        downloadTextFile('anim_sequence.smd', generateAnimationSMDString());
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 12. BOOTSTRAP APPLICATION ON WINDOW LOAD
+     * ============================================================================
+     */
+    window.onload = function () {
+      initThreeViewport();
+      state.boneDefs = parseDefineBonesText(DEFAULT_QC_DEFINEBONES);
+      buildValveSkeletonHierarchy();
+      initLandmarkPins();
+      createProceduralCrimeWarsDummy();
+      renderFrameStripUI();
+      bindUIEvents();
+      selectBone(0);
+      animateLoop(0);
+    };
+  </script>
+</body>
+</html>
