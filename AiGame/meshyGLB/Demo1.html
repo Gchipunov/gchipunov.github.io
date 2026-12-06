@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meshy Model Viewer - WebGL</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #0b1021;
+    color: #e2e8f0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #toolbar {
+    background: #171f33;
+    border-bottom: 1px solid #334155;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 10;
+  }
+  h1 { font-size: 1rem; color: #38bdf8; }
+  #fileInput { color: #cbd5e1; font-size: 0.85rem; }
+  #status {
+    font-size: 0.85rem;
+    padding: 4px 10px;
+    border-radius: 4px;
+    margin-left: auto;
+    min-width: 200px;
+    text-align: center;
+  }
+  #status.ok { background: #064e3b; color: #bbf7d0; border: 1px solid #10b981; }
+  #status.err { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+  #status.info { background: #1e3a8a; color: #bfdbfe; border: 1px solid #38bdf8; }
+  #status.warn { background: #451a03; color: #fef3c7; border: 1px solid #f59e0b; }
+  #viewer {
+    flex: 1;
+    background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+    position: relative;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { color: #38bdf8; margin: 0; font-size: 1.5rem; }
+  #overlay p { color: #94a3b8; text-align: center; max-width: 400px; }
+  #help {
+    margin-top: auto;
+    font-size: 0.75rem;
+    color: #64748b;
+    line-height: 1.5;
+    padding: 12px;
+    border-top: 1px solid #334155;
+  }
+  .btn {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .btn:hover { background: #1d4ed8; }
+  .btn:disabled { background: #475569; cursor: not-allowed; }
+  .btn.secondary { background: #475569; }
+  .btn.secondary:hover { background: #64748b; }
+  .btn.save { background: #059669; }
+  .btn.save:hover { background: #047857; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>&#x1F4BB; Meshy Model Viewer</h1>
+  <input type="file" id="fileInput" accept=".meshy,.glb,.gltf,.obj">
+  <button class="btn" id="loadSampleBtn" onclick="loadSample()">Load Sample Model</button>
+  <button class="btn secondary" id="resetBtn" onclick="resetCamera()">Reset Camera</button>
+  <div id="status">No model loaded</div>
+</div>
+
+<div id="viewer">
+  <div id="overlay">
+    <h2>Meshy Model Viewer</h2>
+    <p>Load a <code>.meshy</code>, <code>.glb</code>, or <code>.gltf</code> file to view it in WebGL.</p>
+    <p>The <code>.meshy</code> format uses Meshy's MBC compression. This page uses the provided <code>mesh_loader(1).wasm</code> to convert it to glTF for rendering.</p>
+  </div>
+  <canvas id="glCanvas"></canvas>
+</div>
+
+<div id="help">
+  <b>Controls:</b> Left drag = rotate &nbsp;•&nbsp; Right drag / scroll = zoom &nbsp;•&nbsp; Middle drag = pan<br>
+  <b>Supported formats:</b> .meshy (via WASM converter), .glb, .gltf, .obj<br>
+  <b>WASM module:</b> mesh_loader(1).wasm &nbsp;•&nbsp; <b>Sample:</b> model(2).meshy
+</div>
+
+<!-- Three.js from CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/examples/js/loaders/OBJLoader.js"></script>
+
+<script>
+// ============================================================================
+// Configuration
+// ============================================================================
+const WASM_PATH = 'mesh_loader(1).wasm';
+const SAMPLE_MESHY_PATH = 'model(2).meshy';
+
+// ============================================================================
+// Global state
+// ============================================================================
+let scene, camera, renderer, controls, orbitControls;
+let currentMesh = null;
+let statusEl = document.getElementById('status');
+let fileInput = document.getElementById('fileInput');
+let loadSampleBtn = document.getElementById('loadSampleBtn');
+let resetBtn = document.getElementById('resetBtn');
+let overlay = document.getElementById('overlay');
+
+// Three.js objects
+let ambientLight, dirLight, gridHelper, axesHelper;
+
+// ============================================================================
+// Init Three.js
+// ============================================================================
+function initThree() {
+  const container = document.getElementById('viewer');
+  const canvas = document.getElementById('glCanvas');
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1021);
+  scene.fog = new THREE.FogExp2(0x0b1021, 0.01);
+
+  camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+  camera.position.set(5, 3, 8);
+
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.shadowMap.enabled = true;
+
+  // Orbit controls
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.target.set(0, 0, 0);
+
+  // Lights
+  ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+  scene.add(ambientLight);
+
+  dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+  dirLight.position.set(5, 10, 7);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.PointLight(0x38bdf8, 0.3);
+  fillLight.position.set(-5, 2, -5);
+  scene.add(fillLight);
+
+  // Grid
+  gridHelper = new THREE.GridHelper(20, 40, 0x23304a, 0x101826);
+  scene.add(gridHelper);
+
+  // Axes
+  axesHelper = new THREE.AxesHelper(3);
+  scene.add(axesHelper);
+
+  // Resize handler
+  window.addEventListener('resize', onWindowResize);
+}
+
+// ============================================================================
+// Resize
+// ============================================================================
+function onWindowResize() {
+  const container = document.getElementById('viewer');
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+}
+
+// ============================================================================
+// Status helper
+// ============================================================================
+function setStatus(msg, type = 'info') {
+  statusEl.textContent = msg;
+  statusEl.className = type;
+}
+
+// ============================================================================
+// Clear scene
+// ============================================================================
+function clearScene() {
+  if (currentMesh) {
+    scene.remove(currentMesh);
+    currentMesh.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach(m => m.dispose());
+        } else {
+          child.material.dispose();
+        }
+      }
+    });
+    currentMesh = null;
+  }
+}
+
+// ============================================================================
+// Add loaded mesh to scene
+// ============================================================================
+function addMeshToScene(mesh) {
+  clearScene();
+  currentMesh = mesh;
+
+  // Center and scale
+  const box = new THREE.Box3().setFromObject(mesh);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const scale = maxDim > 0 ? 4 / maxDim : 1;
+
+  mesh.position.x = -center.x * scale;
+  mesh.position.y = -center.y * scale;
+  mesh.position.z = -center.z * scale;
+  mesh.scale.set(scale, scale, scale);
+
+  // Ensure materials have proper side
+  mesh.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      if (child.material) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach(m => { m.side = THREE.DoubleSide; m.needsUpdate = true; });
+        } else {
+          child.material.side = THREE.DoubleSide;
+          child.material.needsUpdate = true;
+        }
+      }
+    }
+  });
+
+  scene.add(mesh);
+
+  // Camera position
+  const distance = maxDim * 2.5;
+  camera.position.set(distance * 0.6, distance * 0.4, distance);
+  controls.target.set(0, 0, 0);
+  controls.update();
+
+  setStatus('Model loaded: ' + mesh.children.length + ' objects', 'ok');
+}
+
+// ============================================================================
+// Load GLTF from parsed data
+// ============================================================================
+function loadGltfFromJson(gltfJson, glbBuffer = null) {
+  return new Promise((resolve, reject) => {
+    const loader = new THREE.GLTFLoader();
+    
+    // If we have binary data, create a Blob and load from URL
+    if (glbBuffer) {
+      const blob = new Blob([glbBuffer], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      loader.load(url, (gltf) => {
+        URL.revokeObjectURL(url);
+        resolve(gltf.scene);
+      }, undefined, reject);
+    } else {
+      // Parse JSON directly - create a DataURI or use custom parser
+      const jsonStr = JSON.stringify(gltfJson);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      loader.load(url, (gltf) => {
+        URL.revokeObjectURL(url);
+        resolve(gltf.scene);
+      }, undefined, reject);
+    }
+  });
+}
+
+// ============================================================================
+// WASM Module loading
+// ============================================================================
+let wasmModule = null;
+let wasmReady = false;
+
+function loadWasmModule() {
+  return new Promise((resolve, reject) => {
+    // Fetch the wasm file
+    fetch(WASM_PATH)
+      .then(response => {
+        if (!response.ok) throw new Error('Failed to fetch WASM: ' + response.status);
+        return response.arrayBuffer();
+      })
+      .then(wasmBytes => {
+        // Emscripten Module setup
+        window.Module = {
+          wasmBinary: wasmBytes,
+          onRuntimeInitialized: () => {
+            wasmModule = window.Module;
+            wasmReady = true;
+            console.log('WASM module loaded, exports:', Object.keys(wasmModule).filter(k => k.startsWith('_') || k === 'processMeshyFile' || k === 'authorize' || k === 'isAuthorized'));
+            resolve(wasmModule);
+          },
+          onAbort: (what) => {
+            reject(new Error('WASM aborted: ' + what));
+          },
+          locateFile: (path) => {
+            return path;
+          },
+          print: (msg) => console.log('[WASM]', msg),
+          printErr: (msg) => console.error('[WASM ERR]', msg)
+        };
+      })
+      .catch(reject);
+  });
+}
+
+// ============================================================================
+// Convert .meshy file using WASM
+// ============================================================================
+async function convertMeshyWithWasm(arrayBuffer) {
+  if (!wasmReady) {
+    throw new Error('WASM module not ready');
+  }
+
+  const Module = wasmModule;
+
+  // Allocate memory for input
+  const inputSize = arrayBuffer.byteLength;
+  const inputPtr = Module._malloc(inputSize);
+  const inputHeap = new Uint8Array(Module.HEAPU8.buffer, inputPtr, inputSize);
+  inputHeap.set(new Uint8Array(arrayBuffer));
+
+  let result = null;
+  let outputPtr = null;
+  let outputSize = 0;
+
+  try {
+    // Try different calling conventions for processMeshyFile
+
+    // Attempt 1: ccall with string return
+    try {
+      const resultPtr = Module._processMeshyFile(inputPtr, inputSize);
+      if (resultPtr) {
+        // Read null-terminated string from wasm memory
+        const len = Module.strlen ? Module._strlen(resultPtr) : 0;
+        if (len > 0) {
+          const bytes = new Uint8Array(Module.HEAPU8.buffer, resultPtr, len);
+          const decoder = new TextDecoder();
+          const str = decoder.decode(bytes);
+          result = str;
+        }
+        Module._free(resultPtr);
+      }
+    } catch (e) {
+      console.log('Attempt 1 failed:', e.message);
+    }
+
+    // Attempt 2: cwrap
+    if (!result) {
+      try {
+        const processFn = Module.cwrap('processMeshyFile', 'string', ['number', 'number']);
+        const str = processFn(inputPtr, inputSize);
+        if (str) result = str;
+      } catch (e) {
+        console.log('Attempt 2 failed:', e.message);
+      }
+    }
+
+    // Attempt 3: Try with output buffer
+    if (!result) {
+      try {
+        const outputSizePtr = Module._malloc(4);
+        const outputPtrRef = Module._malloc(4);
+        Module._processMeshyFile(inputPtr, inputSize, outputPtrRef, outputSizePtr);
+        const actualOutPtr = Module.getValue(outputPtrRef, 'i32');
+        const actualOutSize = Module.getValue(outputSizePtr, 'i32');
+        Module._free(outputSizePtr);
+        Module._free(outputPtrRef);
+        if (actualOutPtr && actualOutSize > 0) {
+          const bytes = new Uint8Array(Module.HEAPU8.buffer, actualOutPtr, actualOutSize);
+          const decoder = new TextDecoder();
+          result = decoder.decode(bytes);
+          Module._free(actualOutPtr);
+        }
+      } catch (e) {
+        console.log('Attempt 3 failed:', e.message);
+      }
+    }
+
+    // Attempt 4: Try _processMeshyFile directly with different signatures
+    if (!result && typeof Module._processMeshyFile === 'function') {
+      try {
+        // Try returning a pointer
+        const ret = Module._processMeshyFile(inputPtr, inputSize);
+        if (ret && typeof ret === 'number' && ret > 0) {
+          // Read as string
+          const len = Module._strlen ? Module._strlen(ret) : 1024;
+          const bytes = new Uint8Array(Module.HEAPU8.buffer, ret, Math.min(len, 1024 * 1024));
+          const decoder = new TextDecoder();
+          result = decoder.decode(bytes);
+          Module._free(ret);
+        }
+      } catch (e) {
+        console.log('Attempt 4 failed:', e.message);
+      }
+    }
+
+    if (!result) {
+      throw new Error('processMeshyFile returned no result. Try checking browser console for WASM errors.');
+    }
+
+    return result;
+
+  } finally {
+    Module._free(inputPtr);
+  }
+}
+
+// ============================================================================
+// Parse meshy JSON output (MBC -> glTF)
+// ============================================================================
+function parseMeshyOutput(outputStr) {
+  try {
+    // Try to find JSON in the output
+    let jsonStr = outputStr.trim();
+    
+    // Remove any "JSON{" prefix if present
+    if (jsonStr.startsWith('JSON{')) {
+      jsonStr = '{' + jsonStr.slice(5);
+    }
+    
+    // Find first { and last }
+    const start = jsonStr.indexOf('{');
+    const end = jsonStr.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      jsonStr = jsonStr.substring(start, end + 1);
+    }
+
+    const gltf = JSON.parse(jsonStr);
+    
+    // Check if it has binary data references
+    if (gltf.buffers && gltf.buffers.length > 0) {
+      // Buffers might be embedded as base64 or URIs
+      // For now, return the JSON - GLTFLoader can handle external references
+    }
+    
+    return gltf;
+  } catch (e) {
+    throw new Error('Failed to parse meshy output as JSON: ' + e.message);
+  }
+}
+
+// ============================================================================
+// File loading
+// ============================================================================
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  loadFile(file);
+});
+
+async function loadFile(file) {
+  setStatus('Loading ' + file.name + '...', 'info');
+  overlay.classList.remove('hidden');
+  loadSampleBtn.disabled = true;
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const ext = file.name.toLowerCase().split('.').pop();
+
+    if (ext === 'meshy') {
+      // Use WASM converter
+      if (!wasmReady) {
+        await loadWasmModule();
+      }
+      setStatus('Converting .meshy with WASM...', 'info');
+      const jsonStr = await convertMeshyWithWasm(arrayBuffer);
+      const gltfJson = parseMeshyOutput(jsonStr);
+      
+      // Check if output is GLB binary
+      if (gltfJson && typeof gltfJson === 'string' && gltfJson.startsWith('glTF')) {
+        // Binary GLB
+        const mesh = await loadGltfFromJson(null, new Uint8Array(arrayBuffer));
+        addMeshToScene(mesh);
+      } else {
+        // JSON glTF
+        const mesh = await loadGltfFromJson(gltfJson);
+        addMeshToScene(mesh);
+      }
+    } else if (ext === 'glb' || ext === 'gltf') {
+      // Direct glTF load
+      const blob = new Blob([arrayBuffer], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      const loader = new THREE.GLTFLoader();
+      loader.load(url, (gltf) => {
+        URL.revokeObjectURL(url);
+        addMeshToScene(gltf.scene);
+      }, undefined, (err) => {
+        URL.revokeObjectURL(url);
+        throw err;
+      });
+    } else if (ext === 'obj') {
+      const loader = new THREE.OBJLoader();
+      const blob = new Blob([arrayBuffer], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      loader.load(url, (group) => {
+        URL.revokeObjectURL(url);
+        addMeshToScene(group);
+      }, undefined, (err) => {
+        URL.revokeObjectURL(url);
+        throw err;
+      });
+    }
+
+    overlay.classList.add('hidden');
+  } catch (err) {
+    console.error(err);
+    setStatus('Error: ' + err.message, 'err');
+    overlay.classList.add('hidden');
+  } finally {
+    loadSampleBtn.disabled = false;
+  }
+}
+
+async function loadSample() {
+  setStatus('Loading sample model...', 'info');
+  overlay.classList.remove('hidden');
+  loadSampleBtn.disabled = true;
+
+  try {
+    const response = await fetch(SAMPLE_MESHY_PATH);
+    if (!response.ok) throw new Error('Sample file not found: ' + SAMPLE_MESHY_PATH);
+    const arrayBuffer = await response.arrayBuffer();
+
+    if (!wasmReady) {
+      await loadWasmModule();
+    }
+
+    setStatus('Converting sample .meshy with WASM...', 'info');
+    const jsonStr = await convertMeshyWithWasm(arrayBuffer);
+    const gltfJson = parseMeshyOutput(jsonStr);
+    const mesh = await loadGltfFromJson(gltfJson);
+    addMeshToScene(mesh);
+    overlay.classList.add('hidden');
+  } catch (err) {
+    console.error(err);
+    setStatus('Error loading sample: ' + err.message, 'err');
+    overlay.classList.add('hidden');
+  } finally {
+    loadSampleBtn.disabled = false;
+  }
+}
+
+function resetCamera() {
+  if (controls) {
+    controls.reset();
+  }
+}
+
+// ============================================================================
+// Animation loop
+// ============================================================================
+function animate() {
+  requestAnimationFrame(animate);
+  if (controls) controls.update();
+  if (renderer && scene && camera) {
+    renderer.render(scene, camera);
+  }
+}
+
+// ============================================================================
+// Startup
+// ============================================================================
+initThree();
+animate();
+
+// Load WASM module in background
+loadWasmModule().then(() => {
+  setStatus('WASM ready. Load a .meshy file.', 'ok');
+}).catch((err) => {
+  console.error('WASM load failed:', err);
+  setStatus('WASM load failed: ' + err.message, 'warn');
+});
+
+// Initial sample load (optional - comment out if you don't want auto-load)
+// loadSample();
+</script>
+
+</body>
+</html>
