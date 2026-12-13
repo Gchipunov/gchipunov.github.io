@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>4D Tesseract Shader Sandbox</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050508;
+            font-family: 'Inter', sans-serif;
+            touch-action: none; /* Prevents pull-to-refresh and native pinch zoom */
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Custom Range Sliders for Touch & Desktop */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            height: 24px;
+            cursor: pointer;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -6.5px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+            transition: transform 0.1s ease, background-color 0.2s ease;
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.25);
+            background: #7dd3fc;
+        }
+
+        /* Glassmorphism Scrollbar for Panel */
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased">
+
+    <!-- WebGL Container -->
+    <div id="canvas-container" class="fixed inset-0 w-full h-full z-0"></div>
+
+    <!-- Top-Left Collapsible Control Panel -->
+    <div id="ui-wrapper" class="fixed top-4 left-4 z-20 flex flex-col items-start max-w-[calc(100vw-2rem)] sm:max-w-xs">
+        
+        <!-- Header / Toggle Button -->
+        <button id="toggle-ui-btn" aria-label="Toggle Controls"
+            class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900/75 hover:bg-slate-900/90 backdrop-blur-xl border border-white/15 shadow-2xl transition-all duration-200 active:scale-95 w-full sm:w-auto">
+            <div class="flex items-center gap-2.5">
+                <span class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
+                </span>
+                <span class="font-semibold text-sm tracking-wide text-white">4D TESSERACT</span>
+            </div>
+            <svg id="chevron-icon" class="w-4 h-4 text-slate-400 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+        </button>
+
+        <!-- Collapsible Body -->
+        <div id="ui-body" class="mt-2.5 w-72 sm:w-80 max-h-[75vh] overflow-y-auto custom-scroll rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/15 shadow-2xl p-4 transition-all duration-300 origin-top-left">
+            
+            <!-- Shader Mode Grid -->
+            <div class="mb-4">
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Shader Material</label>
+                <div class="grid grid-cols-2 gap-1.5" id="shader-buttons">
+                    <button data-mode="0" class="shader-btn active px-3 py-2.5 rounded-xl text-xs font-medium bg-sky-500/20 border border-sky-400/50 text-sky-300 transition-all active:scale-95 text-left flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span> Subsurface
+                    </button>
+                    <button data-mode="1" class="shader-btn px-3 py-2.5 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-all active:scale-95 text-left flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-300"></span> Glass
+                    </button>
+                    <button data-mode="2" class="shader-btn px-3 py-2.5 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-all active:scale-95 text-left flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-teal-400"></span> Water
+                    </button>
+                    <button data-mode="3" class="shader-btn px-3 py-2.5 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-all active:scale-95 text-left flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-orange-500"></span> Neon Flame
+                    </button>
+                </div>
+            </div>
+
+            <!-- Overlays & Materialize Controls -->
+            <div class="space-y-3 mb-4 pt-3 border-t border-white/10">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-slate-200">Wireframe Overlay</span>
+                    <button id="wireframe-toggle" class="relative inline-flex h-6 w-11 items-center rounded-full bg-sky-500 transition-colors duration-200 focus:outline-none">
+                        <span id="wireframe-knob" class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 translate-x-6"></span>
+                    </button>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300 font-medium">Flame Materialize</span>
+                        <span id="val-materialize" class="text-sky-400 font-mono">100%</span>
+                    </div>
+                    <input type="range" id="slider-materialize" min="0" max="1" step="0.01" value="1.0">
+                </div>
+            </div>
+
+            <!-- 4D Hyper-Rotation Controls -->
+            <div class="space-y-3 pt-3 border-t border-white/10">
+                <div class="flex items-center justify-between">
+                    <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">4D Vertex Animation</label>
+                    <button id="play-pause-btn" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 active:scale-95">
+                        Pause
+                    </button>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-0.5">
+                        <span class="text-slate-300">XW Hyper-Rotation</span>
+                        <span id="val-xw" class="text-slate-400 font-mono">0.65</span>
+                    </div>
+                    <input type="range" id="slider-xw" min="-2" max="2" step="0.05" value="0.65">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-0.5">
+                        <span class="text-slate-300">YW Hyper-Rotation</span>
+                        <span id="val-yw" class="text-slate-400 font-mono">0.45</span>
+                    </div>
+                    <input type="range" id="slider-yw" min="-2" max="2" step="0.05" value="0.45">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-0.5">
+                        <span class="text-slate-300">ZW Hyper-Rotation</span>
+                        <span id="val-zw" class="text-slate-400 font-mono">0.25</span>
+                    </div>
+                    <input type="range" id="slider-zw" min="-2" max="2" step="0.05" value="0.25">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-0.5">
+                        <span class="text-slate-300">4D Perspective (W)</span>
+                        <span id="val-wdist" class="text-slate-400 font-mono">2.4</span>
+                    </div>
+                    <input type="range" id="slider-wdist" min="1.6" max="4.0" step="0.05" value="2.4">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-0.5">
+                        <span class="text-slate-300">Strut Thickness</span>
+                        <span id="val-radius" class="text-slate-400 font-mono">0.08</span>
+                    </div>
+                    <input type="range" id="slider-radius" min="0.03" max="0.16" step="0.005" value="0.08">
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="mt-4 pt-3 border-t border-white/10 flex gap-2">
+                <button id="trigger-materialize-btn" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-orange-500/20 to-sky-500/20 hover:from-orange-500/30 hover:to-sky-500/30 border border-white/15 text-xs font-medium text-white transition-all active:scale-95">
+                    Re-Materialize
+                </button>
+                <button id="reset-cam-btn" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-300 transition-all active:scale-95">
+                    Reset View
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subtle Bottom-Right Touch Hint -->
+    <div class="fixed bottom-4 right-4 z-10 pointer-events-none hidden sm:block">
+        <div class="px-3 py-1.5 rounded-full bg-slate-900/50 backdrop-blur-md border border-white/10 text-[11px] text-slate-400">
+            Drag to orbit &bull; Pinch/Scroll to zoom
+        </div>
+    </div>
+
+    <!-- Custom Vertex & Fragment Shaders -->
+    <script id="vertexShader" type="x-shader/x-vertex">
+        uniform float uTime;
+        uniform int uShaderMode;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+        varying vec3 vViewPosition;
+        varying vec2 vUv;
+        varying float vWave;
+
+        // Simple 3D wave displacement for Water mode
+        void main() {
+            vUv = uv;
+            vec3 pos = position;
+            vec3 norm = normal;
+
+            float wave = 0.0;
+            if (uShaderMode == 2) { // Water mode ripple displacement
+                wave = sin(pos.x * 8.0 + uTime * 3.5) * cos(pos.y * 8.0 + uTime * 2.8) * sin(pos.z * 8.0 + uTime * 3.1);
+                pos += norm * (wave * 0.014);
+            }
+            vWave = wave;
+
+            vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
+            vWorldPos = worldPosition.xyz;
+
+            vec4 mvPosition = viewMatrix * worldPosition;
+            vViewPosition = -mvPosition.xyz;
+            vNormal = normalize(normalMatrix * norm);
+
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    </script>
+
+    <script id="fragmentShader" type="x-shader/x-fragment">
+        uniform float uTime;
+        uniform int uShaderMode;
+        uniform float uMaterialize;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+        varying vec3 vViewPosition;
+        varying vec2 vUv;
+        varying float vWave;
+
+        // 3D Value Noise for Neon Flame Materialize & Caustics
+        float hash(vec3 p) {
+            p = fract(p * 0.3183099 + 0.1);
+            p *= 17.0;
+            return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+
+        float noise(vec3 x) {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+                    mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+                    mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+            );
+        }
+
+        float fbm(vec3 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+                v += a * noise(p);
+                p = p * 2.04 + vec3(0.0, -uTime * 1.4, 0.0);
+                a *= 0.5;
+            }
+            return v;
+        }
+
+        // Procedural Studio / Cosmic Environment Reflection
+        vec3 sampleEnvironment(vec3 dir) {
+            float y = dir.y * 0.5 + 0.5;
+            vec3 sky = mix(vec3(0.04, 0.06, 0.14), vec3(0.25, 0.55, 0.95), pow(y, 1.5));
+            // Studio light strips
+            float strip1 = smoothstep(0.92, 0.98, sin(dir.x * 4.0 + dir.y * 2.0));
+            float strip2 = smoothstep(0.95, 0.99, cos(dir.z * 5.0 - dir.y * 3.0));
+            sky += vec3(0.8, 0.9, 1.0) * strip1 * 0.85;
+            sky += vec3(0.4, 0.7, 1.0) * strip2 * 0.65;
+            return sky;
+        }
+
+        void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(vViewPosition);
+            vec3 L = normalize(vec3(2.5, 4.0, 3.0));
+            vec3 H = normalize(L + V);
+
+            // Neon Flame Materialize Dissolve Calculation
+            float flameNoise = fbm(vWorldPos * 3.2 + vec3(0.0, -uTime * 1.2, 0.0));
+            // Map world Y + noise to materialize threshold
+            float heightGrad = (vWorldPos.y + 1.8) / 3.6;
+            float dissolveVal = mix(flameNoise, heightGrad * 0.6 + flameNoise * 0.5, 0.65);
+            float threshold = (1.0 - uMaterialize) * 1.25 - 0.1;
+
+            if (dissolveVal < threshold) {
+                discard;
+            }
+
+            // Neon edge glow right along the materialize boundary
+            float edgeDist = dissolveVal - threshold;
+            float edgeMask = 1.0 - smoothstep(0.0, 0.14, edgeDist);
+            if (uMaterialize >= 0.995) edgeMask = 0.0;
+            vec3 neonFlameEdge = mix(vec3(1.0, 0.2, 0.05), vec3(0.1, 0.9, 1.0), sin(uTime * 3.0 + vWorldPos.y * 4.0) * 0.5 + 0.5) * edgeMask * 3.5;
+
+            float NdotV = max(dot(N, V), 0.001);
+            float NdotL = max(dot(N, L), 0.0);
+            float fresnel = pow(1.0 - NdotV, 3.5);
+
+            vec3 finalColor = vec3(0.0);
+            float alpha = 1.0;
+
+            if (uShaderMode == 0) {
+                // 0: SUBSURFACE SCATTERING (Translucent Cobalt/Sapphire Wax)
+                vec3 baseColor = vec3(0.16, 0.34, 0.78);
+                vec3 sssColor = vec3(0.35, 0.72, 1.0);
+                
+                // Wrap diffuse + back-lighting transmission
+                float wrapDiffuse = max(0.0, (dot(N, L) + 0.55) / 1.55);
+                float backLight = pow(max(0.0, dot(V, -L + N * 0.45)), 3.0);
+                float thickness = 1.0 - NdotV; // Thinner at grazing edges
+                
+                vec3 sss = sssColor * (backLight * 0.9 + thickness * 0.55);
+                float spec = pow(max(dot(N, H), 0.0), 48.0);
+                
+                finalColor = baseColor * (0.25 + wrapDiffuse * 0.75) + sss + vec3(0.85, 0.92, 1.0) * spec * 0.65;
+                alpha = 0.96;
+
+            } else if (uShaderMode == 1) {
+                // 1: REFRACTIVE GLASS (Chromatic Dispersion & Specular Rim)
+                vec3 R = reflect(-V, N);
+                vec3 reflColor = sampleEnvironment(R);
+                
+                // Chromatic aberration refraction approximation
+                vec3 refrR = sampleEnvironment(refract(-V, N, 0.65));
+                vec3 refrG = sampleEnvironment(refract(-V, N, 0.67));
+                vec3 refrB = sampleEnvironment(refract(-V, N, 0.69));
+                vec3 refrColor = vec3(refrR.r, refrG.g, refrB.b) * vec3(0.75, 0.88, 1.0);
+                
+                float spec = pow(max(dot(N, H), 0.0), 120.0);
+                finalColor = mix(refrColor, reflColor, clamp(fresnel * 1.2 + 0.15, 0.0, 1.0)) + vec3(1.0) * spec * 1.4;
+                alpha = clamp(0.38 + fresnel * 0.6 + spec * 0.5, 0.35, 0.98);
+
+            } else if (uShaderMode == 2) {
+                // 2: LIQUID WATER (Animated Caustics, Aqua Absorption & Ripples)
+                vec3 R = reflect(-V, N);
+                vec3 refl = sampleEnvironment(R);
+                
+                float caustic1 = noise(vWorldPos * 6.0 + vec3(uTime * 1.2, -uTime * 1.5, uTime * 0.8));
+                float caustic2 = noise(vWorldPos * 9.0 - vec3(uTime * 0.9, uTime * 1.8, -uTime * 1.1));
+                float caustics = pow(smoothstep(0.45, 0.85, caustic1 * caustic2 * 2.2), 2.0);
+                
+                vec3 deepWater = vec3(0.02, 0.28, 0.48);
+                vec3 shallowWater = vec3(0.12, 0.82, 0.88);
+                vec3 waterBody = mix(deepWater, shallowWater, fresnel * 0.7 + vWave * 4.0);
+                
+                float spec = pow(max(dot(N, H), 0.0), 90.0);
+                finalColor = mix(waterBody, refl, fresnel * 0.75) + vec3(0.4, 0.98, 1.0) * caustics * 0.85 + vec3(1.0) * spec;
+                alpha = clamp(0.68 + fresnel * 0.3, 0.65, 0.96);
+
+            } else if (uShaderMode == 3) {
+                // 3: NEON FLAME PLASMA (Turbulent Volumetric Energy Core)
+                float plasma = fbm(vWorldPos * 2.8 + vec3(0.0, -uTime * 2.2, 0.0));
+                float coreHeat = smoothstep(0.2, 0.85, plasma + (1.0 - NdotV) * 0.35);
+                
+                vec3 colDark = vec3(0.08, 0.02, 0.18);
+                vec3 colMid = vec3(0.95, 0.18, 0.45);
+                vec3 colHot = vec3(0.15, 0.92, 1.0);
+                
+                vec3 flameCol = mix(colDark, colMid, smoothstep(0.15, 0.55, coreHeat));
+                flameCol = mix(flameCol, colHot, smoothstep(0.55, 0.92, coreHeat));
+                
+                finalColor = flameCol * 1.45 + vec3(0.4, 0.85, 1.0) * fresnel * 1.1;
+                alpha = clamp(0.75 + coreHeat * 0.25, 0.75, 1.0);
+            }
+
+            finalColor += neonFlameEdge;
+            gl_FragColor = vec4(finalColor, alpha);
+        }
+    </script>
+
+    <script>
+        window.onload = function () {
+            // --- 1. STATE & PARAMETERS ---
+            const state = {
+                shaderMode: 0, // 0: Subsurface, 1: Glass, 2: Water, 3: Neon Flame
+                wireframe: true,
+                materialize: 1.0,
+                isPlaying: true,
+                speedXW: 0.65,
+                speedYW: 0.45,
+                speedZW: 0.25,
+                wDistance: 2.4,
+                strutRadius: 0.08,
+                angleXW: 0.4,
+                angleYW: 0.3,
+                angleZW: 0.15,
+                materializeAnimDir: 0 // 0: idle, 1: animating in
+            };
+
+            // --- 2. THREE.JS SCENE SETUP ---
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x050508, 0.08);
+
+            const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            
+            // Spherical Camera Orbit State (Touch & Mouse friendly)
+            const orbit = {
+                theta: 0.55,
+                phi: 1.15,
+                radius: 5.2,
+                targetTheta: 0.55,
+                targetPhi: 1.15,
+                targetRadius: 5.2
+            };
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Subtle ambient background glow particle field
+            const particleCount = 180;
+            const particleGeo = new THREE.BufferGeometry();
+            const particlePos = new Float32Array(particleCount * 3);
+            for (let i = 0; i < particleCount * 3; i++) {
+                particlePos[i] = (Math.random() - 0.5) * 14;
+            }
+            particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+            const particleMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.03, transparent: true, opacity: 0.35 });
+            const particles = new THREE.Points(particleGeo, particleMat);
+            scene.add(particles);
+
+            // --- 3. 4D TESSERACT MATHEMATICAL TOPOLOGY ---
+            // 16 vertices of a hypercube in {-1, +1}^4
+            const vertices4D = [];
+            for (let i = 0; i < 16; i++) {
+                vertices4D.push([
+                    (i & 1) ? 1 : -1,
+                    (i & 2) ? 1 : -1,
+                    (i & 4) ? 1 : -1,
+                    (i & 8) ? 1 : -1
+                ]);
+            }
+
+            // 32 edges connecting vertices that differ by exactly 1 bit (Hamming distance = 1)
+            const edges = [];
+            for (let i = 0; i < 16; i++) {
+                for (let j = i + 1; j < 16; j++) {
+                    const diff = i ^ j;
+                    if (diff && !(diff & (diff - 1))) {
+                        edges.push([i, j]);
+                    }
+                }
+            }
+
+            // Projected 3D Vector cache
+            const projected3D = Array.from({ length: 16 }, () => new THREE.Vector3());
+
+            // --- 4. SHADER MATERIAL & MESH POOL ---
+            const customShaderMaterial = new THREE.ShaderMaterial({
+                vertexShader: document.getElementById('vertexShader').textContent,
+                fragmentShader: document.getElementById('fragmentShader').textContent,
+                uniforms: {
+                    uTime: { value: 0 },
+                    uShaderMode: { value: state.shaderMode },
+                    uMaterialize: { value: state.materialize }
+                },
+                transparent: true,
+                depthWrite: true,
+                side: THREE.DoubleSide
+            });
+
+            const wireframeMaterial = new THREE.LineBasicMaterial({
+                color: 0x7dd3fc,
+                transparent: true,
+                opacity: 0.45
+            });
+
+            const tesseractGroup = new THREE.Group();
+            scene.add(tesseractGroup);
+
+            // Create 32 cylinder struts + 16 corner spheres so joints meet seamlessly like the classic tesseract sculpture
+            const unitCylinderGeo = new THREE.CylinderGeometry(1, 1, 1, 16, 1, false);
+            const unitSphereGeo = new THREE.SphereGeometry(1, 16, 16);
+
+            const strutMeshes = [];
+            const jointMeshes = [];
+
+            for (let i = 0; i < edges.length; i++) {
+                const mesh = new THREE.Mesh(unitCylinderGeo, customShaderMaterial);
+                tesseractGroup.add(mesh);
+                strutMeshes.push(mesh);
+            }
+
+            for (let i = 0; i < 16; i++) {
+                const joint = new THREE.Mesh(unitSphereGeo, customShaderMaterial);
+                tesseractGroup.add(joint);
+                jointMeshes.push(joint);
+            }
+
+            // Wireframe Overlay (32 line segments)
+            const wireGeo = new THREE.BufferGeometry();
+            const wirePositions = new Float32Array(edges.length * 2 * 3);
+            wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePositions, 3));
+            const wireLines = new THREE.LineSegments(wireGeo, wireframeMaterial);
+            tesseractGroup.add(wireLines);
+
+            // --- 5. 4D ROTATION & STEREOGRAPHIC PROJECTION ENGINE ---
+            const upVec = new THREE.Vector3(0, 1, 0);
+            const dirVec = new THREE.Vector3();
+            const midVec = new THREE.Vector3();
+            const quat = new THREE.Quaternion();
+
+            function updateTesseractGeometry() {
+                const cosXW = Math.cos(state.angleXW), sinXW = Math.sin(state.angleXW);
+                const cosYW = Math.cos(state.angleYW), sinYW = Math.sin(state.angleYW);
+                const cosZW = Math.cos(state.angleZW), sinZW = Math.sin(state.angleZW);
+
+                // Rotate each 4D vertex in XW, YW, ZW planes and project to 3D
+                for (let i = 0; i < 16; i++) {
+                    let [x, y, z, w] = vertices4D[i];
+
+                    // XW plane rotation
+                    let nx = x * cosXW - w * sinXW;
+                    let nw = x * sinXW + w * cosXW;
+                    x = nx; w = nw;
+
+                    // YW plane rotation
+                    let ny = y * cosYW - w * sinYW;
+                    nw = y * sinYW + w * cosYW;
+                    y = ny; w = nw;
+
+                    // ZW plane rotation
+                    let nz = z * cosZW - w * sinZW;
+                    nw = z * sinZW + w * cosZW;
+                    z = nz; w = nw;
+
+                    // 4D to 3D stereographic perspective projection
+                    const wFactor = 1.0 / (state.wDistance - w);
+                    const scale = 1.85;
+                    projected3D[i].set(x * wFactor * scale, y * wFactor * scale, z * wFactor * scale);
+
+                    // Position corner joint sphere (scaled subtly by 4D depth)
+                    const jointScale = state.strutRadius * (0.85 + wFactor * 0.45);
+                    jointMeshes[i].position.copy(projected3D[i]);
+                    jointMeshes[i].scale.setScalar(jointScale);
+                }
+
+                // Update 32 Struts & Wireframe segments
+                const wireAttr = wireGeo.attributes.position.array;
+                for (let i = 0; i < edges.length; i++) {
+                    const [idxA, idxB] = edges[i];
+                    const pA = projected3D[idxA];
+                    const pB = projected3D[idxB];
+
+                    // Strut midpoint, orientation, and length
+                    midVec.addVectors(pA, pB).multiplyScalar(0.5);
+                    dirVec.subVectors(pB, pA);
+                    const len = dirVec.length();
+
+                    strutMeshes[i].position.copy(midVec);
+                    if (len > 0.0001) {
+                        dirVec.normalize();
+                        quat.setFromUnitVectors(upVec, dirVec);
+                        strutMeshes[i].quaternion.copy(quat);
+                    }
+                    strutMeshes[i].scale.set(state.strutRadius, len, state.strutRadius);
+
+                    // Wireframe line endpoints
+                    const baseIdx = i * 6;
+                    wireAttr[baseIdx]     = pA.x;
+                    wireAttr[baseIdx + 1] = pA.y;
+                    wireAttr[baseIdx + 2] = pA.z;
+                    wireAttr[baseIdx + 3] = pB.x;
+                    wireAttr[baseIdx + 4] = pB.y;
+                    wireAttr[baseIdx + 5] = pB.z;
+                }
+                wireGeo.attributes.position.needsUpdate = true;
+            }
+
+            // --- 6. TOUCH & MOUSE CAMERA ORBIT CONTROLS ---
+            let isDragging = false;
+            let prevX = 0, prevY = 0;
+            let initialPinchDist = 0;
+            let initialRadius = orbit.radius;
+
+            const domElem = renderer.domElement;
+
+            // Mouse events
+            domElem.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                prevX = e.clientX;
+                prevY = e.clientY;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevX;
+                const dy = e.clientY - prevY;
+                prevX = e.clientX;
+                prevY = e.clientY;
+
+                orbit.targetTheta -= dx * 0.008;
+                orbit.targetPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbit.targetPhi - dy * 0.008));
+            });
+
+            window.addEventListener('mouseup', () => { isDragging = false; });
+
+            domElem.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                orbit.targetRadius = Math.max(2.2, Math.min(11.0, orbit.targetRadius + e.deltaY * 0.004));
+            }, { passive: false });
+
+            // Touch events (1-finger orbit, 2-finger pinch zoom)
+            domElem.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevX = e.touches[0].clientX;
+                    prevY = e.touches[0].clientY;
+                } else if (e.touches.length === 2) {
+                    isDragging = false;
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    initialPinchDist = Math.hypot(dx, dy);
+                    initialRadius = orbit.targetRadius;
+                }
+            }, { passive: false });
+
+            domElem.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1 && isDragging) {
+                    const dx = e.touches[0].clientX - prevX;
+                    const dy = e.touches[0].clientY - prevY;
+                    prevX = e.touches[0].clientX;
+                    prevY = e.touches[0].clientY;
+
+                    orbit.targetTheta -= dx * 0.01;
+                    orbit.targetPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbit.targetPhi - dy * 0.01));
+                } else if (e.touches.length === 2 && initialPinchDist > 0) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    const scaleFactor = initialPinchDist / dist;
+                    orbit.targetRadius = Math.max(2.2, Math.min(11.0, initialRadius * scaleFactor));
+                }
+            }, { passive: false });
+
+            domElem.addEventListener('touchend', () => {
+                isDragging = false;
+                initialPinchDist = 0;
+            });
+
+            // --- 7. UI INTERACTIONS & COLLAPSIBLE PANEL ---
+            const toggleBtn = document.getElementById('toggle-ui-btn');
+            const uiBody = document.getElementById('ui-body');
+            const chevronIcon = document.getElementById('chevron-icon');
+            let isCollapsed = false;
+
+            toggleBtn.addEventListener('click', () => {
+                isCollapsed = !isCollapsed;
+                if (isCollapsed) {
+                    uiBody.classList.add('opacity-0', 'scale-95', 'pointer-events-none', 'hidden');
+                    chevronIcon.style.transform = 'rotate(-90deg)';
+                } else {
+                    uiBody.classList.remove('hidden');
+                    requestAnimationFrame(() => {
+                        uiBody.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+                    });
+                    chevronIcon.style.transform = 'rotate(0deg)';
+                }
+            });
+
+            // Shader Mode Buttons
+            const shaderBtns = document.querySelectorAll('.shader-btn');
+            shaderBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    shaderBtns.forEach(b => {
+                        b.classList.remove('active', 'bg-sky-500/20', 'border-sky-400/50', 'text-sky-300');
+                        b.classList.add('bg-white/5', 'border-white/10', 'text-slate-300');
+                    });
+                    btn.classList.add('active', 'bg-sky-500/20', 'border-sky-400/50', 'text-sky-300');
+                    btn.classList.remove('bg-white/5', 'border-white/10', 'text-slate-300');
+
+                    state.shaderMode = parseInt(btn.dataset.mode, 10);
+                    customShaderMaterial.uniforms.uShaderMode.value = state.shaderMode;
+                    // Adjust depthWrite for Glass transparency
+                    customShaderMaterial.depthWrite = (state.shaderMode !== 1);
+                });
+            });
+
+            // Wireframe Toggle
+            const wireToggle = document.getElementById('wireframe-toggle');
+            const wireKnob = document.getElementById('wireframe-knob');
+            wireToggle.addEventListener('click', () => {
+                state.wireframe = !state.wireframe;
+                wireLines.visible = state.wireframe;
+                if (state.wireframe) {
+                    wireToggle.classList.replace('bg-slate-700', 'bg-sky-500');
+                    wireKnob.classList.replace('translate-x-1', 'translate-x-6');
+                } else {
+                    wireToggle.classList.replace('bg-sky-500', 'bg-slate-700');
+                    wireKnob.classList.replace('translate-x-6', 'translate-x-1');
+                }
+            });
+
+            // Sliders Binding
+            const bindSlider = (id, valId, prop, formatter, callback) => {
+                const slider = document.getElementById(id);
+                const label = document.getElementById(valId);
+                slider.addEventListener('input', (e) => {
+                    const v = parseFloat(e.target.value);
+                    state[prop] = v;
+                    label.textContent = formatter(v);
+                    if (callback) callback(v);
+                });
+            };
+
+            bindSlider('slider-materialize', 'val-materialize', 'materialize', v => `${Math.round(v * 100)}%`, v => {
+                state.materializeAnimDir = 0;
+                customShaderMaterial.uniforms.uMaterialize.value = v;
+            });
+            bindSlider('slider-xw', 'val-xw', 'speedXW', v => v.toFixed(2));
+            bindSlider('slider-yw', 'val-yw', 'speedYW', v => v.toFixed(2));
+            bindSlider('slider-zw', 'val-zw', 'speedZW', v => v.toFixed(2));
+            bindSlider('slider-wdist', 'val-wdist', 'wDistance', v => v.toFixed(2));
+            bindSlider('slider-radius', 'val-radius', 'strutRadius', v => v.toFixed(3));
+
+            // Play / Pause Button
+            const playPauseBtn = document.getElementById('play-pause-btn');
+            playPauseBtn.addEventListener('click', () => {
+                state.isPlaying = !state.isPlaying;
+                playPauseBtn.textContent = state.isPlaying ? 'Pause' : 'Play';
+            });
+
+            // Re-Materialize Flame Sweep Trigger
+            document.getElementById('trigger-materialize-btn').addEventListener('click', () => {
+                state.materialize = 0.0;
+                state.materializeAnimDir = 1;
+                document.getElementById('slider-materialize').value = 0;
+                document.getElementById('val-materialize').textContent = '0%';
+            });
+
+            // Reset Camera View
+            document.getElementById('reset-cam-btn').addEventListener('click', () => {
+                orbit.targetTheta = 0.55;
+                orbit.targetPhi = 1.15;
+                orbit.targetRadius = 5.2;
+            });
+
+            // Responsive Window Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // --- 8. MAIN ANIMATION LOOP ---
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                const dt = Math.min(clock.getDelta(), 0.1);
+                const elapsed = clock.getElapsedTime();
+
+                // Update Shader Time
+                customShaderMaterial.uniforms.uTime.value = elapsed;
+
+                // Handle Neon Flame Materialize Sweep Animation
+                if (state.materializeAnimDir === 1) {
+                    state.materialize = Math.min(1.0, state.materialize + dt * 0.55);
+                    customShaderMaterial.uniforms.uMaterialize.value = state.materialize;
+                    document.getElementById('slider-materialize').value = state.materialize;
+                    document.getElementById('val-materialize').textContent = `${Math.round(state.materialize * 100)}%`;
+                    if (state.materialize >= 1.0) state.materializeAnimDir = 0;
+                }
+
+                // Advance 4D Hyper-Rotations
+                if (state.isPlaying) {
+                    state.angleXW += state.speedXW * dt;
+                    state.angleYW += state.speedYW * dt;
+                    state.angleZW += state.speedZW * dt;
+                }
+
+                // Recompute 4D->3D vertices and strut transforms
+                updateTesseractGeometry();
+
+                // Smooth Damped Camera Orbit
+                orbit.theta += (orbit.targetTheta - orbit.theta) * 0.12;
+                orbit.phi += (orbit.targetPhi - orbit.phi) * 0.12;
+                orbit.radius += (orbit.targetRadius - orbit.radius) * 0.12;
+
+                camera.position.x = orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta);
+                camera.position.y = orbit.radius * Math.cos(orbit.phi);
+                camera.position.z = orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta);
+                camera.lookAt(0, 0, 0);
+
+                // Slow ambient particle drift
+                particles.rotation.y = elapsed * 0.03;
+
+                renderer.render(scene, camera);
+            }
+
+            // Trigger an initial flame materialize entrance on load
+            state.materialize = 0.0;
+            state.materializeAnimDir = 1;
+            animate();
+        };
+    </script>
+</body>
+</html>
