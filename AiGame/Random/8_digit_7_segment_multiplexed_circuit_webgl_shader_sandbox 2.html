@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>7-Segment Multiplex Circuit & WebGL Shader Sandbox</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background-color: #05070b;
+      font-family: 'Inter', sans-serif; color: #f1f5f9;
+      user-select: none;
+    }
+    #gl-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 1;
+    }
+    /* Custom sleek dark glass panel matching the reference UI */
+    .glass-hud {
+      background: rgba(15, 20, 30, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    /* Custom range sliders */
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; background: transparent; height: 22px; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%; height: 4px; background: rgba(148, 163, 184, 0.25); border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
+      background: #38bdf8; border: 2px solid #e0f2fe; margin-top: -6px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+    /* Scrollbar styling for drawer & code editor */
+    .custom-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Viewport -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- Collapsible Top-Left Floating Sandbox HUD -->
+  <div id="hud-wrapper" class="fixed top-3 left-3 z-20 w-[calc(100vw-24px)] max-w-[365px] transition-all duration-300">
+    <!-- Top Header Pill -->
+    <div id="hud-toggle-bar" class="glass-hud rounded-2xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer active:scale-[0.99] transition">
+      <div class="flex items-center gap-2.5">
+        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+        <span class="text-xs font-bold tracking-wider uppercase text-slate-100">8-DIGIT 7-SEG MUX BOARD</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="hz-badge" class="mono text-[11px] px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30">240 Hz</span>
+        <svg id="chevron-icon" class="w-4 h-4 text-slate-400 transition-transform duration-300 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- Collapsible Content Body -->
+    <div id="hud-body" class="glass-hud rounded-2xl mt-2 p-3.5 max-h-[80vh] overflow-y-auto custom-scroll space-y-4">
+      
+      <!-- Navigation Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-white/5">
+        <button data-tab="shader" class="tab-btn py-1.5 text-[11px] font-semibold rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 transition">
+          SHADER FX
+        </button>
+        <button data-tab="circuit" class="tab-btn py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-slate-200 transition">
+          MUX & HZ
+        </button>
+        <button data-tab="firmware" class="tab-btn py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-slate-200 transition">
+          ARDUINO / JS
+        </button>
+      </div>
+
+      <!-- TAB 1: SHADER MATERIAL & VISUALS -->
+      <div id="tab-shader" class="space-y-3.5">
+        <div>
+          <div class="text-[10px] font-bold tracking-widest uppercase text-slate-400 mb-2">Shader Material</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-mat="subsurface" class="mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-sky-500/20 border border-sky-400/50 text-white transition">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span> Subsurface
+            </button>
+            <button data-mat="glass" class="mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300 transition">
+              <span class="w-2 h-2 rounded-full bg-cyan-300"></span> Glass
+            </button>
+            <button data-mat="water" class="mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300 transition">
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span> Water
+            </button>
+            <button data-mat="flame" class="mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300 transition">
+              <span class="w-2 h-2 rounded-full bg-orange-400"></span> Neon Flame
+            </button>
+          </div>
+        </div>
+
+        <!-- Wireframe Overlay Switch -->
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs font-medium text-slate-200">Wireframe Trace Overlay</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="wireframe-toggle" class="sr-only peer" checked>
+            <div class="w-10 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-sky-500"></div>
+          </label>
+        </div>
+
+        <!-- X-Ray Chip Insides & Pinout Toggle -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-amber-300">Chip X-Ray & Pin IDs</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="xray-toggle" class="sr-only peer" checked>
+            <div class="w-10 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+          </label>
+        </div>
+
+        <!-- Flame Materialize Slider -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Flame Materialize</span>
+            <span id="materialize-val" class="mono text-sky-400 font-semibold">85%</span>
+          </div>
+          <input type="range" id="materialize-slider" min="0" max="100" value="85">
+        </div>
+
+        <!-- LED Segment Phosphor Color -->
+        <div>
+          <div class="text-[10px] font-bold tracking-widest uppercase text-slate-400 mb-2">7-Segment LED Phosphor</div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-led="#ff2a4b" class="led-color-btn py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/25 border border-rose-400 text-rose-200">RED</button>
+            <button data-led="#00f2ff" class="led-color-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900/70 border border-white/10 text-cyan-300">CYAN</button>
+            <button data-led="#22ff7a" class="led-color-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900/70 border border-white/10 text-emerald-300">GREEN</button>
+            <button data-led="#ffaa00" class="led-color-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900/70 border border-white/10 text-amber-300">AMBER</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MULTIPLEXING & CHIP ARCHITECTURE -->
+      <div id="tab-circuit" class="hidden space-y-3.5">
+        <div class="p-2.5 rounded-xl bg-slate-950/70 border border-white/10 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Hardware Driver ICs</span>
+            <span class="mono text-[10px] text-slate-400">COMMON CATHODE</span>
+          </div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            <strong class="text-white">U1: 74HC595</strong> (8-Bit Shift Register) drives Anode Segments (<span class="mono text-sky-300">A–G, DP</span>).<br/>
+            <strong class="text-white">U2: ULN2803A</strong> (8x Darlington Transistor Array) sinks Cathode Digits (<span class="mono text-amber-300">D0–D7</span>) via time-division multiplexing!
+          </p>
+        </div>
+
+        <!-- Multiplex Scan Frequency Slider -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Multiplex Scan Rate (Hz)</span>
+            <span id="scan-hz-val" class="mono text-sky-400 font-semibold">240 Hz</span>
+          </div>
+          <input type="range" id="scan-hz-slider" min="2" max="480" value="240">
+          <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+            <span>2 Hz (See Scan!)</span>
+            <span>60 Hz (Flicker)</span>
+            <span>480 Hz (POV Solid)</span>
+          </div>
+        </div>
+
+        <!-- Duty Cycle / Persistence -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">LED Phosphor Persistence</span>
+            <span id="persist-val" class="mono text-sky-400 font-semibold">70%</span>
+          </div>
+          <input type="range" id="persist-slider" min="5" max="100" value="70">
+        </div>
+
+        <!-- Live Pinout & Active Digit Readout -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div class="p-2 rounded-xl bg-slate-900/80 border border-white/10">
+            <div class="text-[10px] text-slate-400">ACTIVE TRANSISTOR</div>
+            <div id="active-digit-readout" class="mono text-xs font-bold text-amber-400 mt-0.5">Q0 (DIGIT 0)</div>
+          </div>
+          <div class="p-2 rounded-xl bg-slate-900/80 border border-white/10">
+            <div class="text-[10px] text-slate-400">SHIFT REG BYTE</div>
+            <div id="shift-byte-readout" class="mono text-xs font-bold text-emerald-400 mt-0.5">0b00111111</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: ARDUINO / JS TIMER FIRMWARE -->
+      <div id="tab-firmware" class="hidden space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Timer Mode & Firmware</span>
+          <div class="flex gap-1.5">
+            <button id="btn-timer-toggle" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+              Pause
+            </button>
+            <button id="btn-timer-reset" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-200 border border-white/10">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Digital Readout Mirror -->
+        <div class="p-2 rounded-xl bg-black/60 border border-white/10 flex items-center justify-between">
+          <span class="text-[10px] text-slate-400 uppercase">MCU Buffer:</span>
+          <span id="mcu-buffer-preview" class="mono text-sm font-bold tracking-widest text-rose-400">00.00.00.00</span>
+        </div>
+
+        <!-- Editable Arduino-Style JS Loop -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] text-slate-400">Arduino `loop(millis)` Sandbox Script:</span>
+            <button id="btn-run-code" class="px-2 py-0.5 rounded bg-sky-500 text-slate-950 font-bold text-[10px] hover:bg-sky-400 transition">
+              Flash MCU
+            </button>
+          </div>
+          <textarea id="firmware-editor" rows="7" spellcheck="false" class="w-full mono text-[11px] leading-snug bg-slate-950/90 text-sky-200 p-2.5 rounded-xl border border-white/15 focus:outline-none focus:border-sky-400 custom-scroll">// Arduino / Pi Multiplexed Timer
+// Format: MM.SS.mmm (Mins.Secs.Millis)
+function loop(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60) % 100;
+  const secs = totalSec % 60;
+  const millis = Math.floor(ms % 1000);
+
+  // Write 8 digits + decimal points
+  setDigit(0, Math.floor(mins / 10), false);
+  setDigit(1, mins % 10, true);
+  setDigit(2, Math.floor(secs / 10), false);
+  setDigit(3, secs % 10, true);
+  setDigit(4, Math.floor(millis / 100), false);
+  setDigit(5, Math.floor((millis / 10) % 10), false);
+  setDigit(6, millis % 10, false);
+  setDigit(7, (Math.floor(ms / 50) % 10), false);
+}</textarea>
+          <div id="code-status" class="text-[10px] text-emerald-400 mt-1 mono">MCU Running @ 16MHz Virtual Clock</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom Touch Interaction Hint -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none px-3.5 py-1.5 rounded-full glass-hud text-[11px] text-slate-300 whitespace-nowrap">
+    Drag to Orbit • Pinch/Scroll to Zoom • Lower Hz in MUX tab to inspect scanning
+  </div>
+
+  <script>
+    /**
+     * 8-DIGIT 7-SEGMENT MULTIPLEXED LOGIC BOARD & WEBGL SHADER SANDBOX
+     * Features:
+     * - Custom GLSL Shaders: Subsurface, Glass, Water, Neon Flame, Wireframe Overlay, Flame Materialize Dissolve
+     * - Real-time Time-Division Multiplexing simulation (74HC595 Shift Register + ULN2803A Darlington Array)
+     * - Interactive Hertz (Hz) sweep from 2Hz (slow-motion scan visualization) to 480Hz (POV solid image)
+     * - Live editable Arduino-inspired JavaScript firmware driving a Seconds & Milliseconds stopwatch
+     */
+
+    // ==========================================
+    // 1. 7-SEGMENT FONT & HARDWARE EMULATOR STATE
+    // ==========================================
+    // Bitmask: bit 0=A, 1=B, 2=C, 3=D, 4=E, 5=F, 6=G, 7=DP
+    const SEG_FONT = {
+      '0': 0b00111111,
+      '1': 0b00000110,
+      '2': 0b01011011,
+      '3': 0b01001111,
+      '4': 0b01100110,
+      '5': 0b01101101,
+      '6': 0b01111101,
+      '7': 0b00000111,
+      '8': 0b01111111,
+      '9': 0b01101111,
+      '-': 0b01000000,
+      ' ': 0b00000000,
+      'A': 0b01110111,
+      'E': 0b01111001,
+      'F': 0b01110001,
+      'H': 0b01110110,
+      'L': 0b00111000,
+      'P': 0b01110011,
+      'U': 0b00111110
+    };
+
+    const simState = {
+      shaderMode: 0, // 0: Subsurface, 1: Glass, 2: Water, 3: Neon Flame
+      wireframe: true,
+      chipXray: true,
+      materialize: 0.85,
+      ledColor: new THREE.Color('#ff2a4b'),
+      scanHz: 240,
+      persistence: 0.70,
+      timerRunning: true,
+      elapsedMs: 0,
+      lastFrameTime: performance.now(),
+      scanAccumulator: 0,
+      activeDigit: 0,
+      digitBuffer: new Uint8Array(8),
+      segmentBrightness: Array.from({ length: 8 }, () => new Float32Array(8)),
+      transistorDrive: new Float32Array(8),
+      segmentBusDrive: new Float32Array(8)
+    };
+
+    // Helper exposed to the Arduino/JS Sandbox script
+    function setDigit(index, charOrNum, dot = false) {
+      if (index < 0 || index > 7) return;
+      const key = String(charOrNum).toUpperCase();
+      let mask = SEG_FONT[key] !== undefined ? SEG_FONT[key] : 0;
+      if (dot) mask |= 0b10000000;
+      simState.digitBuffer[index] = mask;
+    }
+
+    let userLoopFn = null;
+    function compileUserFirmware() {
+      const code = document.getElementById('firmware-editor').value;
+      const statusEl = document.getElementById('code-status');
+      try {
+        const factory = new Function('setDigit', 'SEG_FONT', `${code}\nreturn typeof loop === 'function' ? loop : null;`);
+        const fn = factory(setDigit, SEG_FONT);
+        if (typeof fn !== 'function') {
+          throw new Error('Define function loop(ms) { ... }');
+        }
+        userLoopFn = fn;
+        statusEl.textContent = 'Flashed OK • Running @ 16MHz Virtual Clock';
+        statusEl.className = 'text-[10px] text-emerald-400 mt-1 mono';
+      } catch (err) {
+        statusEl.textContent = 'Compile Error: ' + err.message;
+        statusEl.className = 'text-[10px] text-rose-400 mt-1 mono';
+      }
+    }
+
+    // ==========================================
+    // 2. THREE.JS WEBGL SCENE & CUSTOM SHADERS
+    // ==========================================
+    const canvas = document.getElementById('gl-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x05070b, 1);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x05070b, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+
+    // Subtle dark cybernetic grid backdrop
+    const gridHelper = new THREE.GridHelper(32, 32, 0x1e293b, 0x0f172a);
+    gridHelper.position.y = -0.35;
+    scene.add(gridHelper);
+
+    // Shared Shader Uniforms for the PCB, Chips, and Housing
+    const sharedUniforms = {
+      uTime: { value: 0 },
+      uMode: { value: 0 },         // 0=Subsurface, 1=Glass, 2=Water, 3=Neon Flame
+      uMaterialize: { value: 0.85 },
+      uLightDir: { value: new THREE.Vector3(0.4, 0.85, 0.5).normalize() },
+      uLedColor: { value: new THREE.Color('#ff2a4b') },
+      uActiveDigit: { value: 0.0 },
+      uActiveMask: { value: 0.0 },
+      uChipXray: { value: 1.0 }
+    };
+
+    // Custom Vertex & Fragment Shader (Subsurface, Glass, Water, Neon Flame + PCB Wiring + Materialize Dissolve)
+    const boardVertexShader = `
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      uniform float uTime;
+      uniform float uMode;
+
+      void main() {
+        vLocalPos = position;
+        vec3 pos = position;
+
+        // Subtle fluid ripple displacement in Water mode
+        if (uMode > 1.5 && uMode < 2.5) {
+          pos.y += sin(pos.x * 2.2 + uTime * 3.0) * 0.018 * cos(pos.z * 2.2 + uTime * 2.4);
+        }
+
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const boardFragmentShader = `
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+
+      uniform float uTime;
+      uniform float uMode;
+      uniform float uMaterialize;
+      uniform vec3 uLightDir;
+      uniform vec3 uLedColor;
+      uniform vec3 uBaseColor;
+      uniform float uIsChip;
+      uniform float uIsPcb;
+      uniform float uActiveDigit;
+      uniform float uActiveMask;
+      uniform float uChipXray;
+
+      // 3D procedural noise for Neon Flame & Flame Materialize
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+              mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+              mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+        );
+      }
+
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.05 + vec3(0.0, -uTime * 1.1, 0.0);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        // Flame Materialize Dissolve Threshold
+        float n = fbm(vWorldPos * 1.15);
+        float thresh = (1.0 - uMaterialize) * 1.12;
+        if (n < thresh) discard;
+
+        float edgeDist = n - thresh;
+        vec3 edgeFlame = vec3(0.0);
+        if (edgeDist < 0.11 && uMaterialize < 0.99) {
+          float t = 1.0 - (edgeDist / 0.11);
+          edgeFlame = mix(vec3(0.15, 0.65, 1.0), vec3(1.0, 0.45, 0.1), t) * t * 2.4;
+        }
+
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uLightDir);
+        float diff = max(dot(N, L), 0.0);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+        vec3 col = uBaseColor;
+        float alpha = 0.96;
+
+        if (uMode < 0.5) {
+          // 0: SUBSURFACE SCATTERING SHADER
+          float wrapDiff = max(0.0, (dot(N, L) + 0.55) / 1.55);
+          float backScatter = pow(clamp(dot(V, -L + N * 0.6), 0.0, 1.0), 2.5);
+          vec3 sssTint = mix(vec3(0.08, 0.48, 0.95), uLedColor, 0.35);
+          col = uBaseColor * (0.28 + 0.72 * wrapDiff) + sssTint * (backScatter * 0.75 + fresnel * 0.45);
+          alpha = 0.94;
+        } else if (uMode < 1.5) {
+          // 1: GLASS REFRACTION SHADER
+          vec3 R = reflect(-V, N);
+          float spec = pow(max(dot(R, L), 0.0), 48.0);
+          vec3 skyRefl = mix(vec3(0.05, 0.12, 0.25), vec3(0.45, 0.85, 1.0), fresnel);
+          col = mix(uBaseColor * 0.45, skyRefl, 0.55 + 0.4 * fresnel) + vec3(0.85, 0.95, 1.0) * spec;
+          alpha = 0.38 + fresnel * 0.52;
+        } else if (uMode < 2.5) {
+          // 2: WATER CAUSTICS SHADER
+          float c1 = sin(vWorldPos.x * 3.5 + uTime * 2.5) * cos(vWorldPos.z * 3.5 - uTime * 2.1);
+          float c2 = noise(vWorldPos * 2.6 + vec3(uTime * 0.8, 0.0, -uTime * 0.9));
+          float caustic = smoothstep(0.45, 0.92, c2 + c1 * 0.15);
+          col = mix(vec3(0.03, 0.18, 0.42), vec3(0.15, 0.72, 0.98), diff * 0.6 + caustic * 0.65);
+          col += vec3(0.5, 0.95, 1.0) * (fresnel * 0.6 + caustic * 0.35);
+          alpha = 0.76 + fresnel * 0.2;
+        } else {
+          // 3: NEON FLAME PLASMA SHADER
+          float plasma = fbm(vWorldPos * 1.9 + vec3(0.0, -uTime * 1.8, 0.0));
+          vec3 cCold = vec3(0.08, 0.25, 0.95);
+          vec3 cMid  = vec3(0.95, 0.15, 0.65);
+          vec3 cHot  = vec3(1.0, 0.78, 0.25);
+          vec3 flameCol = mix(cCold, cMid, smoothstep(0.25, 0.58, plasma));
+          flameCol = mix(flameCol, cHot, smoothstep(0.58, 0.88, plasma));
+          col = flameCol * (0.85 + 0.65 * fresnel);
+          alpha = 0.88;
+        }
+
+        col += edgeFlame;
+
+        // SPECIAL PROCEDURAL PCB WIRING SHADER (Copper Bus Traces + Live Digital Pulses)
+        if (uIsPcb > 0.5 && N.y > 0.5) {
+          vec2 p = vLocalPos.xz;
+          float traceGlow = 0.0;
+          vec3 traceColor = vec3(0.08, 0.55, 0.95);
+
+          // 8 Parallel Horizontal Anode Segment Bus Lines (A-G, DP) under Display
+          for (int i = 0; i < 8; i++) {
+            float fi = float(i);
+            float busZ = -0.05 + fi * 0.095;
+            float inX = step(-4.4, p.x) * step(p.x, 4.4);
+            float lineDist = abs(p.y - busZ);
+            float wire = smoothstep(0.022, 0.005, lineDist) * inX;
+            float bitOn = mod(floor(uActiveMask / pow(2.0, fi)), 2.0);
+            float pulse = 0.35 + 0.65 * bitOn * (0.65 + 0.35 * sin(p.x * 5.0 - uTime * 22.0));
+            traceGlow += wire * pulse;
+
+            // Vertical feed vias from U1 (74HC595) into each horizontal bus line
+            float u1PinX = -3.65 + fi * 0.21;
+            float feedX = smoothstep(0.02, 0.005, abs(p.x - u1PinX)) * step(busZ, p.y) * step(p.y, 1.05);
+            traceGlow += feedX * pulse;
+          }
+
+          // 8 Cathode Sink Traces from U2 (ULN2803A) to each of the 8 Digits
+          for (int d = 0; d < 8; d++) {
+            float fd = float(d);
+            float qX = -0.35 + fd * 0.27;
+            float digX = -4.35 + fd * 1.24;
+            float isActiveDig = 1.0 - min(abs(uActiveDigit - fd), 1.0);
+
+            // Segment 1: U2 Pin -> Transistor Base
+            float w1 = smoothstep(0.022, 0.005, abs(p.x - qX)) * step(0.45, p.y) * step(p.y, 1.05);
+            // Segment 2: Angled routing channel from Q_d to Digit_d Cathode
+            float tY = clamp((0.45 - p.y) / 0.65, 0.0, 1.0);
+            float routeX = mix(qX, digX, tY);
+            float w2 = smoothstep(0.024, 0.006, abs(p.x - routeX)) * step(-0.20, p.y) * step(p.y, 0.45);
+
+            float digPulse = 0.25 + 0.95 * isActiveDig;
+            if ((w1 + w2) > 0.05) {
+              traceColor = mix(traceColor, vec3(1.0, 0.72, 0.15), isActiveDig * 0.85);
+              traceGlow += (w1 + w2) * digPulse;
+            }
+          }
+
+          // SPI Clock / Data / Latch Traces from MCU (x=3.9) to U1 & U2
+          for (int k = 0; k < 3; k++) {
+            float fk = float(k);
+            float spiZ = 1.65 + fk * 0.14;
+            float spiW = smoothstep(0.018, 0.004, abs(p.y - spiZ)) * step(-2.9, p.x) * step(p.x, 3.2);
+            float clkWave = 0.4 + 0.6 * sin(p.x * 8.0 + uTime * 28.0 + fk * 2.0);
+            if (spiW > 0.05) {
+              traceColor = vec3(0.2, 0.95, 0.65);
+              traceGlow += spiW * clkWave;
+            }
+          }
+
+          // Copper Solder Pads / Vias Grid
+          vec2 viaGrid = fract(p * 3.5) - 0.5;
+          float viaRing = smoothstep(0.11, 0.08, length(viaGrid)) * smoothstep(0.03, 0.05, length(viaGrid));
+          col += vec3(0.12, 0.32, 0.48) * viaRing * 0.35;
+          col += traceColor * clamp(traceGlow, 0.0, 1.6);
+        }
+
+        // Translucent Epoxy Package when X-Ray Chip Insides Mode is active
+        if (uIsChip > 0.5 && uChipXray > 0.5) {
+          alpha = min(alpha, 0.24 + fresnel * 0.45);
+        }
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    function createShaderMaterial(baseHex, isChip = 0.0, isPcb = 0.0) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: sharedUniforms.uTime,
+          uMode: sharedUniforms.uMode,
+          uMaterialize: sharedUniforms.uMaterialize,
+          uLightDir: sharedUniforms.uLightDir,
+          uLedColor: sharedUniforms.uLedColor,
+          uBaseColor: { value: new THREE.Color(baseHex) },
+          uIsChip: { value: isChip },
+          uIsPcb: { value: isPcb },
+          uActiveDigit: sharedUniforms.uActiveDigit,
+          uActiveMask: sharedUniforms.uActiveMask,
+          uChipXray: sharedUniforms.uChipXray
+        },
+        vertexShader: boardVertexShader,
+        fragmentShader: boardFragmentShader,
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+    }
+
+    // ==========================================
+    // 3. BUILD 3D LOGIC BOARD, ICs & 8-DIGIT DISPLAY
+    // ==========================================
+    const boardGroup = new THREE.Group();
+    scene.add(boardGroup);
+
+    const wireframeHelpers = [];
+
+    function addWireframeOverlay(mesh, color = 0x38bdf8, opacity = 0.28) {
+      const edges = new THREE.EdgesGeometry(mesh.geometry, 25);
+      const lineMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+      const line = new THREE.LineSegments(edges, lineMat);
+      mesh.add(line);
+      wireframeHelpers.push(line);
+    }
+
+    // 3A. Main PCB Substrate (with custom procedural copper wiring shader)
+    const pcbGeo = new THREE.BoxGeometry(11.6, 0.22, 6.2, 32, 1, 18);
+    const pcbMat = createShaderMaterial('#071324', 0.0, 1.0);
+    const pcbMesh = new THREE.Mesh(pcbGeo, pcbMat);
+    pcbMesh.position.y = -0.11;
+    boardGroup.add(pcbMesh);
+    addWireframeOverlay(pcbMesh, 0x38bdf8, 0.35);
+
+    // 3B. 8-Digit 7-Segment Display Module Housing (Top Half of PCB)
+    const displayHousingGeo = new THREE.BoxGeometry(10.4, 0.42, 2.35, 24, 1, 8);
+    const displayHousingMat = createShaderMaterial('#101622', 0.2);
+    const displayHousing = new THREE.Mesh(displayHousingGeo, displayHousingMat);
+    displayHousing.position.set(0, 0.21, -1.35);
+    boardGroup.add(displayHousing);
+    addWireframeOverlay(displayHousing, 0x7dd3fc, 0.3);
+
+    // Create 8 Digits x (7 Segments + 1 Decimal Point)
+    const digitSegmentMeshes = []; // [digitIndex][segIndex 0..7]
+    const digitStartX = -4.35;
+    const digitSpacing = 1.24;
+
+    // Segment local offsets relative to digit center
+    const segTransforms = [
+      { x: 0,     z: -0.72, w: 0.68, d: 0.13, rot: 0 },     // 0: A (Top)
+      { x: 0.38,  z: -0.36, w: 0.13, d: 0.62, rot: 0 },     // 1: B (Top Right)
+      { x: 0.38,  z:  0.36, w: 0.13, d: 0.62, rot: 0 },     // 2: C (Bottom Right)
+      { x: 0,     z:  0.72, w: 0.68, d: 0.13, rot: 0 },     // 3: D (Bottom)
+      { x: -0.38, z:  0.36, w: 0.13, d: 0.62, rot: 0 },     // 4: E (Bottom Left)
+      { x: -0.38, z: -0.36, w: 0.13, d: 0.62, rot: 0 },     // 5: F (Top Left)
+      { x: 0,     z:  0.00, w: 0.66, d: 0.13, rot: 0 },     // 6: G (Middle)
+      { x: 0.56,  z:  0.72, w: 0.14, d: 0.14, rot: 0 }      // 7: DP (Decimal Point)
+    ];
+
+    for (let d = 0; d < 8; d++) {
+      const dx = digitStartX + d * digitSpacing;
+      const dz = -1.35;
+      const segs = [];
+
+      for (let s = 0; s < 8; s++) {
+        const tf = segTransforms[s];
+        const geo = new THREE.BoxGeometry(tf.w, 0.08, tf.d);
+        const mat = new THREE.MeshBasicMaterial({ color: 0x1a1f2c });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(dx + tf.x, 0.44, dz + tf.z);
+        boardGroup.add(mesh);
+        segs.push(mesh);
+      }
+      digitSegmentMeshes.push(segs);
+    }
+
+    // 3C. Driver Chips on Lower Half of PCB
+    // U1: 74HC595 Shift Register (Anode Segment Driver)
+    const u1Geo = new THREE.BoxGeometry(2.2, 0.32, 0.85, 8, 1, 4);
+    const u1Mat = createShaderMaterial('#182234', 1.0, 0.0);
+    const u1Mesh = new THREE.Mesh(u1Geo, u1Mat);
+    u1Mesh.position.set(-2.9, 0.16, 1.35);
+    boardGroup.add(u1Mesh);
+    addWireframeOverlay(u1Mesh, 0x38bdf8, 0.45);
+
+    // U2: ULN2803A Darlington Transistor Array (Cathode Digit Sink)
+    const u2Geo = new THREE.BoxGeometry(2.5, 0.32, 0.85, 8, 1, 4);
+    const u2Mat = createShaderMaterial('#182234', 1.0, 0.0);
+    const u2Mesh = new THREE.Mesh(u2Geo, u2Mat);
+    u2Mesh.position.set(0.6, 0.16, 1.35);
+    boardGroup.add(u2Mesh);
+    addWireframeOverlay(u2Mesh, 0xfbbf24, 0.45);
+
+    // MCU Header / Arduino Nano / Pi GPIO Interface Block
+    const mcuGeo = new THREE.BoxGeometry(1.8, 0.36, 1.1, 6, 1, 4);
+    const mcuMat = createShaderMaterial('#0f2942', 1.0, 0.0);
+    const mcuMesh = new THREE.Mesh(mcuGeo, mcuMat);
+    mcuMesh.position.set(3.9, 0.18, 1.35);
+    boardGroup.add(mcuMesh);
+    addWireframeOverlay(mcuMesh, 0x34d399, 0.45);
+
+    // ==========================================
+    // 3C-2. INTERNAL SILICON DIES, LOGIC GATES, DARLINGTON TRANSISTORS & PIN IDs
+    // ==========================================
+    const chipInternalsGroup = new THREE.Group();
+    boardGroup.add(chipInternalsGroup);
+
+    const u1FlipFlopMeshes = [];   // 8 D-Flip-Flop / Latch logic gate cells inside 74HC595
+    const u2DarlingtonPairs = [];  // 8 Dual-BJT Darlington transistor pairs inside ULN2803A
+    const mcuAluNodes = [];        // Internal MCU clock/timer logic cells
+    const pinIdSprites = [];       // Floating Pin ID tags
+
+    function createPinTag(text, bgHex, borderHex, textHex) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 72;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 240, 56, 14);
+      ctx.fill();
+      ctx.strokeStyle = borderHex;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.font = 'bold 26px JetBrains Mono, monospace';
+      ctx.fillStyle = textHex;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 37);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(0.72, 0.21, 1);
+      return sp;
+    }
+
+    // --- INSIDE U1 (74HC595): Silicon Wafer Die + 8 D-Flip-Flop Logic Gates + Gold Bond Wires + 16 DIP Pins ---
+    const u1Die = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.05, 0.42),
+      new THREE.MeshBasicMaterial({ color: 0x0c2438 })
+    );
+    u1Die.position.set(-2.9, 0.08, 1.35);
+    chipInternalsGroup.add(u1Die);
+
+    const u1TopPins = ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'GND'];
+    const u1BotPins = ['QA', 'SER', 'OE', 'RCLK', 'SRCLK', 'SRCLR', 'QH\'', 'VCC'];
+
+    for (let i = 0; i < 8; i++) {
+      const px = -3.65 + i * 0.215;
+
+      // Internal D-Flip-Flop & Output Buffer Gate Cell
+      const gateMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.06, 0.26),
+        new THREE.MeshBasicMaterial({ color: 0x1e3a5f })
+      );
+      gateMesh.position.set(px, 0.12, 1.35);
+      chipInternalsGroup.add(gateMesh);
+      u1FlipFlopMeshes.push(gateMesh);
+
+      // DIP Metallic Leads (Top & Bottom) + Gold Bond Wires
+      [-1, 1].forEach((side) => {
+        const lead = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.08, 0.18),
+          new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+        );
+        lead.position.set(px, 0.06, 1.35 + side * 0.46);
+        chipInternalsGroup.add(lead);
+
+        const bondPts = [
+          new THREE.Vector3(px, 0.12, 1.35 + side * 0.18),
+          new THREE.Vector3(px, 0.14, 1.35 + side * 0.34),
+          new THREE.Vector3(px, 0.08, 1.35 + side * 0.44)
+        ];
+        const bondLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(bondPts),
+          new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.75 })
+        );
+        chipInternalsGroup.add(bondLine);
+      });
+
+      // Pin ID Labels for U1
+      const topTag = createPinTag(`${16 - i}:${u1TopPins[i]}`, 'rgba(10,18,30,0.9)', '#38bdf8', '#7dd3fc');
+      topTag.position.set(px, 0.34 + (i % 2) * 0.16, 0.78);
+      chipInternalsGroup.add(topTag);
+      pinIdSprites.push(topTag);
+
+      const botTag = createPinTag(`${i + 1}:${u1BotPins[i]}`, 'rgba(10,18,30,0.9)', '#38bdf8', '#bae6fd');
+      botTag.position.set(px, 0.34 + (i % 2) * 0.16, 1.94);
+      chipInternalsGroup.add(botTag);
+      pinIdSprites.push(botTag);
+    }
+
+    // --- INSIDE U2 (ULN2803A): 8 Darlington Transistor Pairs (Q1+Q2 + Flyback Diode) + 18 DIP Pins ---
+    const u2Die = new THREE.Mesh(
+      new THREE.BoxGeometry(1.95, 0.05, 0.44),
+      new THREE.MeshBasicMaterial({ color: 0x261d12 })
+    );
+    u2Die.position.set(0.6, 0.08, 1.35);
+    chipInternalsGroup.add(u2Die);
+
+    for (let d = 0; d < 8; d++) {
+      const qx = -0.35 + d * 0.27;
+
+      // Dual-BJT Darlington Pair inside the silicon die (Base Driver Transistor + High-Current Sink Transistor)
+      const bjt1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.06, 0.11),
+        new THREE.MeshBasicMaterial({ color: 0x451a03 })
+      );
+      bjt1.position.set(qx, 0.12, 1.44);
+      chipInternalsGroup.add(bjt1);
+
+      const bjt2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.07, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x451a03 })
+      );
+      bjt2.position.set(qx, 0.12, 1.25);
+      chipInternalsGroup.add(bjt2);
+
+      u2DarlingtonPairs.push({ bjt1, bjt2 });
+
+      // DIP Metallic Leads + Gold Bond Wires
+      [-1, 1].forEach((side) => {
+        const lead = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.08, 0.18),
+          new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+        );
+        lead.position.set(qx, 0.06, 1.35 + side * 0.46);
+        chipInternalsGroup.add(lead);
+
+        const bondLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(qx, 0.12, 1.35 + side * 0.18),
+            new THREE.Vector3(qx, 0.08, 1.35 + side * 0.44)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.75 })
+        );
+        chipInternalsGroup.add(bondLine);
+      });
+
+      // Pin ID Labels for U2 (OUT1..OUT8 on top, IN1..IN8 on bottom)
+      const outTag = createPinTag(`${18 - d}:OUT${d + 1}`, 'rgba(24,16,8,0.92)', '#fbbf24', '#fde68a');
+      outTag.position.set(qx, 0.34 + (d % 2) * 0.16, 0.78);
+      chipInternalsGroup.add(outTag);
+      pinIdSprites.push(outTag);
+
+      const inTag = createPinTag(`${d + 1}:IN${d + 1}`, 'rgba(24,16,8,0.92)', '#f59e0b', '#fcd34d');
+      inTag.position.set(qx, 0.34 + (d % 2) * 0.16, 1.94);
+      chipInternalsGroup.add(inTag);
+      pinIdSprites.push(inTag);
+    }
+
+    // --- INSIDE MCU: Timer Counter Logic Matrix + GPIO Pin IDs ---
+    const mcuDie = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.05, 0.65),
+      new THREE.MeshBasicMaterial({ color: 0x062c22 })
+    );
+    mcuDie.position.set(3.9, 0.08, 1.35);
+    chipInternalsGroup.add(mcuDie);
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const cell = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.06, 0.14),
+          new THREE.MeshBasicMaterial({ color: 0x064e3b })
+        );
+        cell.position.set(3.52 + c * 0.25, 0.12, 1.16 + r * 0.19);
+        chipInternalsGroup.add(cell);
+        mcuAluNodes.push(cell);
+      }
+    }
+
+    const mcuPins = [
+      { label: 'D11:MOSI', x: 3.35, z: 1.98 },
+      { label: 'D13:SCK',  x: 3.90, z: 1.98 },
+      { label: 'D10:LATCH',x: 4.45, z: 1.98 },
+      { label: 'PORTD:MUX',x: 3.90, z: 0.72 }
+    ];
+    mcuPins.forEach(p => {
+      const tag = createPinTag(p.label, 'rgba(6,28,22,0.92)', '#34d399', '#a7f3d0');
+      tag.position.set(p.x, 0.38, p.z);
+      chipInternalsGroup.add(tag);
+      pinIdSprites.push(tag);
+    });
+
+    // 3D. Discrete NPN/Darlington Transistor Visualizers (Q0 - Q7) + Glowing PCB Traces
+    const transistorMeshes = [];
+    const cathodeTraceMeshes = [];
+    const anodeTraceMeshes = [];
+
+    // 8 Discrete Transistor Packages & Cathode Traces (U2 -> Digits 0..7)
+    for (let d = 0; d < 8; d++) {
+      const targetX = digitStartX + d * digitSpacing;
+      const qx = -1.2 + d * 0.52;
+
+      // Transistor SOT-23 / TO-92 block
+      const qGeo = new THREE.BoxGeometry(0.26, 0.2, 0.26);
+      const qMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+      const qMesh = new THREE.Mesh(qGeo, qMat);
+      qMesh.position.set(qx, 0.1, 0.45);
+      boardGroup.add(qMesh);
+      transistorMeshes.push(qMesh);
+
+      // PCB Trace connecting Transistor Q_d to Digit d Cathode
+      const points = [
+        new THREE.Vector3(qx, 0.02, 0.45),
+        new THREE.Vector3(qx, 0.02, 0.1),
+        new THREE.Vector3(targetX, 0.02, -0.15)
+      ];
+      const traceGeo = new THREE.BufferGeometry().setFromPoints(points);
+      const traceMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.85 });
+      const traceLine = new THREE.Line(traceGeo, traceMat);
+      boardGroup.add(traceLine);
+      cathodeTraceMeshes.push(traceLine);
+    }
+
+    // 8 Anode Bus Traces (U1 74HC595 -> Segment Bus A..DP)
+    for (let s = 0; s < 8; s++) {
+      const sx = -3.85 + s * 0.26;
+      const points = [
+        new THREE.Vector3(sx, 0.02, 0.9),
+        new THREE.Vector3(sx, 0.02, 0.25),
+        new THREE.Vector3(-4.6 + s * 0.15, 0.02, -0.18)
+      ];
+      const traceGeo = new THREE.BufferGeometry().setFromPoints(points);
+      const traceMat = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.85 });
+      const traceLine = new THREE.Line(traceGeo, traceMat);
+      boardGroup.add(traceLine);
+      anodeTraceMeshes.push(traceLine);
+    }
+
+    // Floating Sprite Labels for Hardware Clarity
+    function createLabelSprite(text, colorStr) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.fillStyle = colorStr;
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 256, 56);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.9 });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.8, 0.52, 1);
+      return sprite;
+    }
+
+    const lblU1 = createLabelSprite('U1: 74HC595 SHIFT REG', '#38bdf8');
+    lblU1.position.set(-2.9, 0.62, 1.35);
+    boardGroup.add(lblU1);
+
+    const lblU2 = createLabelSprite('U2: ULN2803A MUX ARRAY', '#fbbf24');
+    lblU2.position.set(0.6, 0.62, 1.35);
+    boardGroup.add(lblU2);
+
+    const lblMcu = createLabelSprite('MCU GPIO (SPI/HZ)', '#34d399');
+    lblMcu.position.set(3.9, 0.62, 1.35);
+    boardGroup.add(lblMcu);
+
+    // ==========================================
+    // 4. TOUCH & MOUSE CAMERA ORBIT CONTROLS
+    // ==========================================
+    let isDragging = false;
+    let prevX = 0, prevY = 0;
+    let rotY = 0.0;
+    let rotX = 0.48;
+    let camDist = 12.8;
+    let pinchStartDist = 0;
+
+    function updateCameraTransform() {
+      rotX = Math.max(0.08, Math.min(1.42, rotX));
+      camDist = Math.max(6.0, Math.min(22.0, camDist));
+      camera.position.x = Math.sin(rotY) * Math.cos(rotX) * camDist;
+      camera.position.y = Math.sin(rotX) * camDist;
+      camera.position.z = Math.cos(rotY) * Math.cos(rotX) * camDist;
+      camera.lookAt(0, 0.1, -0.2);
+    }
+    updateCameraTransform();
+
+    canvas.addEventListener('mousedown', (e) => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      rotY -= (e.clientX - prevX) * 0.007;
+      rotX += (e.clientY - prevY) * 0.007;
+      prevX = e.clientX; prevY = e.clientY;
+      updateCameraTransform();
+    });
+    canvas.addEventListener('wheel', (e) => {
+      camDist += e.deltaY * 0.008;
+      updateCameraTransform();
+    }, { passive: true });
+
+    // Mobile Touch Orbit & Pinch-to-Zoom
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && isDragging) {
+        rotY -= (e.touches[0].clientX - prevX) * 0.008;
+        rotX += (e.touches[0].clientY - prevY) * 0.008;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+        updateCameraTransform();
+      } else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (pinchStartDist > 0) {
+          camDist *= (pinchStartDist / dist);
+          updateCameraTransform();
+        }
+        pinchStartDist = dist;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => { isDragging = false; pinchStartDist = 0; });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==========================================
+    // 5. UI EVENT BINDINGS
+    // ==========================================
+    // Collapse / Expand Top-Left HUD
+    const hudToggleBar = document.getElementById('hud-toggle-bar');
+    const hudBody = document.getElementById('hud-body');
+    const chevronIcon = document.getElementById('chevron-icon');
+    let hudOpen = true;
+
+    hudToggleBar.addEventListener('click', () => {
+      hudOpen = !hudOpen;
+      hudBody.classList.toggle('hidden', !hudOpen);
+      chevronIcon.classList.toggle('rotate-180', hudOpen);
+    });
+
+    // Tab switching
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = {
+      shader: document.getElementById('tab-shader'),
+      circuit: document.getElementById('tab-circuit'),
+      firmware: document.getElementById('tab-firmware')
+    };
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => {
+          const active = b.dataset.tab === target;
+          b.className = active
+            ? 'tab-btn py-1.5 text-[11px] font-semibold rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
+            : 'tab-btn py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-slate-200 transition';
+        });
+        Object.keys(tabPanels).forEach(k => tabPanels[k].classList.toggle('hidden', k !== target));
+      });
+    });
+
+    // Shader Material Buttons
+    const matMap = { subsurface: 0, glass: 1, water: 2, flame: 3 };
+    document.querySelectorAll('.mat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modeName = btn.dataset.mat;
+        simState.shaderMode = matMap[modeName];
+        sharedUniforms.uMode.value = simState.shaderMode;
+
+        document.querySelectorAll('.mat-btn').forEach(b => {
+          const isSelected = b.dataset.mat === modeName;
+          b.className = isSelected
+            ? 'mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-sky-500/20 border border-sky-400/50 text-white transition'
+            : 'mat-btn flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300 transition';
+        });
+      });
+    });
+
+    // Wireframe Toggle
+    document.getElementById('wireframe-toggle').addEventListener('change', (e) => {
+      simState.wireframe = e.target.checked;
+      wireframeHelpers.forEach(line => { line.visible = simState.wireframe; });
+    });
+
+    // Chip X-Ray & Pin IDs Toggle
+    document.getElementById('xray-toggle').addEventListener('change', (e) => {
+      simState.chipXray = e.target.checked;
+      sharedUniforms.uChipXray.value = simState.chipXray ? 1.0 : 0.0;
+      chipInternalsGroup.visible = simState.chipXray;
+    });
+
+    // Flame Materialize Slider
+    const matSlider = document.getElementById('materialize-slider');
+    const matVal = document.getElementById('materialize-val');
+    matSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      matVal.textContent = `${v}%`;
+      simState.materialize = v / 100;
+      sharedUniforms.uMaterialize.value = simState.materialize;
+    });
+
+    // LED Phosphor Color Buttons
+    document.querySelectorAll('.led-color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hex = btn.dataset.led;
+        simState.ledColor.set(hex);
+        sharedUniforms.uLedColor.value.set(hex);
+        document.getElementById('mcu-buffer-preview').style.color = hex;
+      });
+    });
+
+    // Multiplex Scan Hz Slider
+    const hzSlider = document.getElementById('scan-hz-slider');
+    const hzVal = document.getElementById('scan-hz-val');
+    const hzBadge = document.getElementById('hz-badge');
+    hzSlider.addEventListener('input', (e) => {
+      simState.scanHz = Number(e.target.value);
+      hzVal.textContent = `${simState.scanHz} Hz`;
+      hzBadge.textContent = `${simState.scanHz} Hz`;
+    });
+
+    // Persistence Slider
+    const persistSlider = document.getElementById('persist-slider');
+    const persistVal = document.getElementById('persist-val');
+    persistSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      persistVal.textContent = `${v}%`;
+      simState.persistence = v / 100;
+    });
+
+    // Timer Controls & Firmware Flash
+    const btnTimerToggle = document.getElementById('btn-timer-toggle');
+    btnTimerToggle.addEventListener('click', () => {
+      simState.timerRunning = !simState.timerRunning;
+      btnTimerToggle.textContent = simState.timerRunning ? 'Pause' : 'Resume';
+    });
+
+    document.getElementById('btn-timer-reset').addEventListener('click', () => {
+      simState.elapsedMs = 0;
+    });
+
+    document.getElementById('btn-run-code').addEventListener('click', compileUserFirmware);
+
+    // ==========================================
+    // 6. MAIN SIMULATION & RENDER LOOP
+    // ==========================================
+    const offLedColor = new THREE.Color('#161b26');
+    const tempColor = new THREE.Color();
+
+    function updateHardwareSimulation(dtSec) {
+      // 1. Advance virtual MCU clock and run user Arduino loop(ms)
+      if (simState.timerRunning) {
+        simState.elapsedMs += dtSec * 1000;
+      }
+      if (userLoopFn) {
+        try {
+          userLoopFn(simState.elapsedMs);
+        } catch (e) {
+          // Keep last valid buffer if runtime error occurs
+        }
+      }
+
+      // 2. Time-Division Multiplexing Clock Step
+      // Each step advances to the next digit (0..7) at `scanHz` steps per second
+      simState.scanAccumulator += dtSec * simState.scanHz;
+      const steps = Math.floor(simState.scanAccumulator);
+      if (steps > 0) {
+        simState.scanAccumulator -= steps;
+        for (let i = 0; i < steps; i++) {
+          simState.activeDigit = (simState.activeDigit + 1) % 8;
+          const d = simState.activeDigit;
+          const mask = simState.digitBuffer[d];
+
+          // Energize active transistor Q_d and active segment lines on 74HC595
+          simState.transistorDrive[d] = 1.0;
+          for (let s = 0; s < 8; s++) {
+            if ((mask >> s) & 1) {
+              simState.segmentBrightness[d][s] = 1.0;
+              simState.segmentBusDrive[s] = 1.0;
+            }
+          }
+        }
+      }
+
+      // 3. Phosphor Decay & Visual Persistence Calculation
+      // Higher persistence + higher Hz = smooth solid persistence-of-vision image
+      const decayRate = THREE.MathUtils.lerp(18.0, 2.2, simState.persistence);
+      const decayFactor = Math.exp(-decayRate * dtSec);
+
+      for (let d = 0; d < 8; d++) {
+        const isCurrentDigit = (d === simState.activeDigit);
+        if (!isCurrentDigit) {
+          simState.transistorDrive[d] *= decayFactor;
+        }
+
+        // Update Transistor Q_d & Cathode Trace Glow
+        const qDrive = simState.transistorDrive[d];
+        tempColor.copy(offLedColor).lerp(new THREE.Color('#fbbf24'), qDrive);
+        transistorMeshes[d].material.color.copy(tempColor);
+        cathodeTraceMeshes[d].material.color.copy(tempColor);
+
+        // Update 8 LED Segments per digit
+        for (let s = 0; s < 8; s++) {
+          const isLitNow = isCurrentDigit && ((simState.digitBuffer[d] >> s) & 1);
+          if (isLitNow) {
+            simState.segmentBrightness[d][s] = 1.0;
+          } else {
+            simState.segmentBrightness[d][s] *= decayFactor;
+          }
+
+          const b = simState.segmentBrightness[d][s];
+          tempColor.copy(offLedColor).lerp(simState.ledColor, b);
+          digitSegmentMeshes[d][s].material.color.copy(tempColor);
+        }
+      }
+
+      // Update Anode Bus Traces (74HC595 -> Segments)
+      for (let s = 0; s < 8; s++) {
+        simState.segmentBusDrive[s] *= decayFactor;
+        tempColor.copy(offLedColor).lerp(new THREE.Color('#38bdf8'), simState.segmentBusDrive[s]);
+        anodeTraceMeshes[s].material.color.copy(tempColor);
+
+        // Animate internal 74HC595 D-Flip-Flop logic gate cells
+        if (u1FlipFlopMeshes[s]) {
+          tempColor.setHex(0x132842).lerp(new THREE.Color('#38bdf8'), simState.segmentBusDrive[s]);
+          u1FlipFlopMeshes[s].material.color.copy(tempColor);
+        }
+      }
+
+      // Animate internal ULN2803A Darlington transistor pairs (Q1 base driver + Q2 collector sink)
+      for (let d = 0; d < 8; d++) {
+        const qDrive = simState.transistorDrive[d];
+        if (u2DarlingtonPairs[d]) {
+          tempColor.setHex(0x3b1704).lerp(new THREE.Color('#fbbf24'), qDrive);
+          u2DarlingtonPairs[d].bjt1.material.color.copy(tempColor);
+          tempColor.setHex(0x3b1704).lerp(new THREE.Color('#ff5500'), qDrive);
+          u2DarlingtonPairs[d].bjt2.material.color.copy(tempColor);
+        }
+      }
+
+      // Animate internal MCU clock/timer logic cells
+      for (let i = 0; i < mcuAluNodes.length; i++) {
+        const bit = ((simState.digitBuffer[simState.activeDigit] ^ (simState.activeDigit * 3)) >> (i % 8)) & 1;
+        tempColor.setHex(0x063b2d).lerp(new THREE.Color('#34d399'), bit ? 0.95 : 0.15);
+        mcuAluNodes[i].material.color.copy(tempColor);
+      }
+
+      // Sync PCB shader uniforms for real-time trace illumination
+      sharedUniforms.uActiveDigit.value = simState.activeDigit;
+      sharedUniforms.uActiveMask.value = simState.digitBuffer[simState.activeDigit];
+
+      // 4. Update HUD Telemetry Readouts
+      const activeD = simState.activeDigit;
+      const activeMask = simState.digitBuffer[activeD];
+      document.getElementById('active-digit-readout').textContent = `Q${activeD} (DIGIT ${activeD})`;
+      document.getElementById('shift-byte-readout').textContent = '0b' + activeMask.toString(2).padStart(8, '0');
+
+      // Format preview string from buffer
+      let previewStr = '';
+      for (let d = 0; d < 8; d++) {
+        const m = simState.digitBuffer[d] & 0b01111111;
+        const hasDp = (simState.digitBuffer[d] & 0b10000000) !== 0;
+        let found = ' ';
+        for (const [k, v] of Object.entries(SEG_FONT)) {
+          if (v === m) { found = k; break; }
+        }
+        previewStr += found + (hasDp ? '.' : '');
+      }
+      document.getElementById('mcu-buffer-preview').textContent = previewStr;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - simState.lastFrameTime) / 1000, 0.05);
+      simState.lastFrameTime = now;
+
+      sharedUniforms.uTime.value += dt;
+      updateHardwareSimulation(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      compileUserFirmware();
+      animate();
+    };
+  </script>
+</body>
+</html>

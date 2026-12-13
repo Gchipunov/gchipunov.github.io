@@ -1,0 +1,2696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MMRS Heavy Recovery Truck — WebGL Assembly Sandbox & RTS New Frontier Editor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root {
+      --nf-accent: #f59e0b;
+      --nf-cyan: #38bdf8;
+      --ui-blur: 14px;
+      --ui-alpha: 0.88;
+      /* CSS Works Live Filter Variables */
+      --fx-bright: 100%;
+      --fx-contrast: 103%;
+      --fx-sat: 106%;
+      --fx-hue: 0deg;
+      --fx-sepia: 0%;
+      --fx-blur: 0px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090d16;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #e2e8f0;
+    }
+
+    .font-tactical {
+      font-family: 'Chakra Petch', sans-serif;
+      letter-spacing: 0.04em;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 3D WebGL Viewport with Real-Time CSS Works Filter Pipeline */
+    #webgl-stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      filter: brightness(var(--fx-bright)) contrast(var(--fx-contrast)) saturate(var(--fx-sat)) hue-rotate(var(--fx-hue)) sepia(var(--fx-sepia)) blur(var(--fx-blur));
+      transition: filter 0.15s ease-out;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* CSS Works Tactical Overlays */
+    #fx-scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.22) 3px,
+        rgba(0, 0, 0, 0.22) 4px
+      );
+      transition: opacity 0.25s ease;
+    }
+
+    #fx-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      opacity: 0.35;
+      background: radial-gradient(circle at center, transparent 50%, rgba(2, 6, 14, 0.78) 100%);
+      transition: opacity 0.25s ease;
+    }
+
+    #fx-blueprint {
+      pointer-events: none;
+      position: fixed;
+      inset: 10px;
+      z-index: 6;
+      opacity: 0;
+      border: 1px dashed rgba(56, 189, 248, 0.55);
+      border-radius: 12px;
+      box-shadow: inset 0 0 40px rgba(56, 189, 248, 0.14);
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+      background-size: 36px 36px;
+      transition: opacity 0.25s ease;
+    }
+
+    /* RTS New Frontier Glass Panel */
+    .nf-panel {
+      background: rgba(11, 17, 29, var(--ui-alpha));
+      backdrop-filter: blur(var(--ui-blur));
+      -webkit-backdrop-filter: blur(var(--ui-blur));
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .nf-corners {
+      position: relative;
+    }
+    .nf-corners::before {
+      content: '';
+      position: absolute;
+      top: -1px;
+      left: -1px;
+      width: 14px;
+      height: 14px;
+      border-top: 2px solid var(--nf-accent);
+      border-left: 2px solid var(--nf-accent);
+      border-top-left-radius: 10px;
+      pointer-events: none;
+    }
+    .nf-corners::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      right: -1px;
+      width: 14px;
+      height: 14px;
+      border-bottom: 2px solid var(--nf-cyan);
+      border-right: 2px solid var(--nf-cyan);
+      border-bottom-right-radius: 10px;
+      pointer-events: none;
+    }
+
+    /* Sliders */
+    input[type="range"].nf-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].nf-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--nf-accent);
+      border: 2px solid #fffbeb;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+    }
+
+    .nf-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .nf-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .nf-scroll::-webkit-scrollbar-thumb {
+      background: rgba(245, 158, 11, 0.45);
+      border-radius: 999px;
+    }
+
+    .nf-tab.active {
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.24) 0%, rgba(245, 158, 11, 0.06) 100%);
+      color: #fbbf24;
+      border-bottom: 2px solid var(--nf-accent);
+    }
+
+    .drawer-body.collapsed {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- WebGL Canvas Container -->
+  <div id="webgl-stage"></div>
+
+  <!-- CSS Works Visual Overlays -->
+  <div id="fx-scanlines"></div>
+  <div id="fx-vignette"></div>
+  <div id="fx-blueprint"></div>
+
+  <!-- =================================================================== -->
+  <!-- TOP-LEFT COLLAPSIBLE MOBILE-FRIENDLY MASTER EDITOR PANEL            -->
+  <!-- =================================================================== -->
+  <aside id="master-ui" class="fixed top-2.5 left-2.5 z-30 w-[calc(100vw-20px)] max-w-[366px] nf-panel nf-corners rounded-xl flex flex-col max-h-[62vh] sm:max-h-[86vh] transition-all duration-200">
+    
+    <!-- Always-Visible Top Header Bar -->
+    <div class="flex items-center justify-between px-2.5 py-2 border-b border-slate-700/60 gap-1.5 shrink-0">
+      <button id="btn-toggle-ui" class="flex items-center gap-2 text-left flex-1 min-w-0 focus:outline-none group" title="Collapse or Expand Top-Left Sandbox UI">
+        <div class="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 font-tactical font-bold text-sm shrink-0 group-hover:bg-amber-500/30 transition">
+          <span id="ui-chevron">▾</span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="hdr-callsign" class="font-tactical font-bold text-xs sm:text-sm text-amber-400 truncate">RIVANA // MMRS-90</span>
+            <span id="hdr-status" class="text-[9px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ONLINE</span>
+          </div>
+          <div class="text-[10px] text-slate-400 truncate">Printables #753654 &bull; RTS New Frontier</div>
+        </div>
+      </button>
+
+      <!-- Quick Utility Toggles -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-xray" class="px-1.5 py-1 rounded text-[10px] font-mono-tech bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-600/60 transition" title="X-Ray Chassis to Inspect Synchronizing Gears">
+          GEARS
+        </button>
+        <button id="btn-sound" class="w-7 h-7 rounded text-xs bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-slate-600/60 flex items-center justify-center transition" title="Toggle Mechanical Synth Audio">
+          🔊
+        </button>
+        <button id="btn-cam-reset" class="w-7 h-7 rounded text-xs bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-slate-600/60 flex items-center justify-center transition" title="Reset Camera Angle">
+          ⌖
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Main Body -->
+    <div id="ui-body-wrap" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+      
+      <!-- 5 Primary Editor Mode Tabs -->
+      <nav class="grid grid-cols-5 border-b border-slate-700/70 bg-slate-950/60 text-[10px] font-tactical font-semibold shrink-0">
+        <button data-tab="pane-rts" class="nf-tab active py-1.5 px-0.5 flex flex-col items-center leading-tight">
+          <span>⚔️ RTS</span>
+          <span class="text-[8px] opacity-80">FRONTIER</span>
+        </button>
+        <button data-tab="pane-build" class="nf-tab py-1.5 px-0.5 flex flex-col items-center leading-tight text-slate-400">
+          <span>🔩 BUILD</span>
+          <span class="text-[8px] opacity-80">16 PLATES</span>
+        </button>
+        <button data-tab="pane-char" class="nf-tab py-1.5 px-0.5 flex flex-col items-center leading-tight text-slate-400">
+          <span>🧑‍🔧 CHAR</span>
+          <span class="text-[8px] opacity-80">CREW/RIG</span>
+        </button>
+        <button data-tab="pane-world" class="nf-tab py-1.5 px-0.5 flex flex-col items-center leading-tight text-slate-400">
+          <span>🗺️ WORLD</span>
+          <span class="text-[8px] opacity-80">TERRAIN</span>
+        </button>
+        <button data-tab="pane-css" class="nf-tab py-1.5 px-0.5 flex flex-col items-center leading-tight text-slate-400">
+          <span>✨ CSS</span>
+          <span class="text-[8px] opacity-80">WORKS FX</span>
+        </button>
+      </nav>
+
+      <!-- Scrollable Tab Content -->
+      <div class="p-2.5 overflow-y-auto nf-scroll space-y-2.5 flex-1">
+
+        <!-- ============================================================= -->
+        <!-- PANE 1: UNIT RTS NEW FRONTIER EDIT UI & MECHANICAL MOVEMENTS  -->
+        <!-- ============================================================= -->
+        <section id="pane-rts" class="tab-pane space-y-2.5">
+          
+          <!-- RTS New Frontier Tactical Unit Card (Collapsible Drawer) -->
+          <div class="rounded-lg bg-slate-900/80 border border-amber-500/35 p-2.5">
+            <button class="w-full flex items-center justify-between text-left" onclick="toggleDrawer('drw-rts-unit', this)">
+              <span class="text-xs font-tactical font-bold text-amber-400">⚔️ NEW FRONTIER RTS UNIT EDITOR</span>
+              <span class="text-xs text-slate-400">▾</span>
+            </button>
+            <div id="drw-rts-unit" class="drawer-body mt-2 pt-2 border-t border-slate-800 space-y-2">
+              <!-- Live Callsign & Badge Editor (Updates 3D Decals!) -->
+              <div class="grid grid-cols-3 gap-1.5">
+                <div class="col-span-2">
+                  <label class="text-[9px] font-mono-tech text-slate-400 block mb-0.5">BOOM BRAND / CALLSIGN</label>
+                  <input id="inp-brand" type="text" maxlength="10" value="RIVANA" class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-tactical font-bold text-amber-300 focus:border-amber-400 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-[9px] font-mono-tech text-slate-400 block mb-0.5">REAR CODE</label>
+                  <input id="inp-code" type="text" maxlength="5" value="LT90" class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono-tech font-bold text-sky-300 focus:border-sky-400 focus:outline-none" />
+                </div>
+              </div>
+
+              <!-- Faction & Tier Stats Editor -->
+              <div class="grid grid-cols-3 gap-1.5 text-center">
+                <div class="bg-slate-950/75 rounded p-1.5 border border-slate-800">
+                  <div class="text-[8px] text-slate-400 font-mono-tech">UNIT TIER</div>
+                  <select id="sel-tier" class="w-full bg-transparent text-[11px] font-tactical font-bold text-amber-400 text-center focus:outline-none">
+                    <option value="1">MK-I SCOUT</option>
+                    <option value="2">MK-II HEAVY</option>
+                    <option value="3" selected>MK-III APEX</option>
+                  </select>
+                </div>
+                <div class="bg-slate-950/75 rounded p-1.5 border border-slate-800">
+                  <div class="text-[8px] text-slate-400 font-mono-tech">DRIVE SPEED</div>
+                  <input id="inp-stat-spd" type="number" min="2" max="20" value="9" class="w-full bg-transparent text-xs font-mono-tech font-bold text-sky-400 text-center focus:outline-none" />
+                </div>
+                <div class="bg-slate-950/75 rounded p-1.5 border border-slate-800">
+                  <div class="text-[8px] text-slate-400 font-mono-tech">HOOK STATUS</div>
+                  <div id="hud-cargo-state" class="text-[11px] font-mono-tech font-bold text-emerald-400">READY</div>
+                </div>
+              </div>
+
+              <!-- Faction Ring & Beacon Color -->
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-300">Faction Tactical Ring:</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="setFaction('#f59e0b')" class="w-5 h-5 rounded-full bg-amber-500 border-2 border-white/80" title="Frontier Gold"></button>
+                  <button onclick="setFaction('#38bdf8')" class="w-5 h-5 rounded-full bg-sky-400 border border-slate-600" title="Aegis Cyan"></button>
+                  <button onclick="setFaction('#ef4444')" class="w-5 h-5 rounded-full bg-red-500 border border-slate-600" title="Crimson Vanguard"></button>
+                  <button onclick="setFaction('#22c55e')" class="w-5 h-5 rounded-full bg-emerald-500 border border-slate-600" title="Terra Corps"></button>
+                </div>
+              </div>
+
+              <!-- RTS Commands -->
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-tap-move" class="py-1.5 px-2 rounded text-[11px] font-tactical font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/50 transition">
+                  🎯 TAP-MOVE: ON
+                </button>
+                <button id="btn-dpad-toggle" class="py-1.5 px-2 rounded text-[11px] font-tactical font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">
+                  🕹️ DRIVE PAD
+                </button>
+                <button id="btn-deploy-rig" class="py-1.5 px-2 rounded text-[11px] font-tactical font-bold bg-amber-500/25 hover:bg-amber-500/35 text-amber-300 border border-amber-400/50 transition">
+                  ⚡ DEPLOY RIG
+                </button>
+                <button id="btn-stow-rig" class="py-1.5 px-2 rounded text-[11px] font-tactical font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">
+                  📦 MARCH STOW
+                </button>
+              </div>
+
+              <button id="btn-grapple" class="w-full py-1.5 px-2 rounded text-xs font-tactical font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/50 transition">
+                🪝 GRAPPLE / DROP RECOVERY POD
+              </button>
+            </div>
+          </div>
+
+          <!-- Mechanical Movements Drawer (All Printables Movements) -->
+          <div class="rounded-lg bg-slate-900/80 border border-slate-700/70 p-2.5">
+            <button class="w-full flex items-center justify-between text-left" onclick="toggleDrawer('drw-movements', this)">
+              <span class="text-xs font-tactical font-bold text-sky-300">🔧 PRINTABLES KINEMATIC MOVEMENTS</span>
+              <span class="text-xs text-slate-400">▾</span>
+            </button>
+            <div id="drw-movements" class="drawer-body mt-2.5 space-y-2">
+              <!-- 1. Swing Arm Tilt (-3° to 60°) -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="text-slate-300">1. Swing Arm Tilt (-3° to 60°)</span>
+                  <span id="lbl-tilt" class="font-mono-tech text-amber-400">8.0°</span>
+                </div>
+                <input id="sld-tilt" type="range" min="-3" max="60" step="0.5" value="8" class="nf-slider" />
+              </div>
+
+              <!-- 2. Turret Rotation (PETG Click Detents) -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="text-slate-300">2. Click Turret Slew (360°)</span>
+                  <span id="lbl-turret" class="font-mono-tech text-amber-400">0°</span>
+                </div>
+                <input id="sld-turret" type="range" min="-180" max="180" step="1" value="0" class="nf-slider" />
+              </div>
+
+              <!-- 3. Telescopic Boom & Dual Hook Winch -->
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <div class="flex justify-between text-[10px] mb-0.5">
+                    <span class="text-slate-300">Telescopic Arm</span>
+                    <span id="lbl-tele" class="font-mono-tech text-sky-400">0%</span>
+                  </div>
+                  <input id="sld-tele" type="range" min="0" max="100" step="1" value="0" class="nf-slider" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] mb-0.5">
+                    <span class="text-slate-300">Dual Hooks</span>
+                    <span id="lbl-winch" class="font-mono-tech text-sky-400">18%</span>
+                  </div>
+                  <input id="sld-winch" type="range" min="5" max="100" step="1" value="18" class="nf-slider" />
+                </div>
+              </div>
+
+              <!-- 4. Synchronized Elevators + Filament Lock Pin -->
+              <div>
+                <div class="flex justify-between items-center text-[11px] mb-0.5">
+                  <span class="text-slate-300">3. Sync Gears & Elevators</span>
+                  <div class="flex items-center gap-1.5">
+                    <button id="btn-filament-pin" class="text-[9px] font-mono-tech px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 border border-emerald-500/40" title="Front Elevator Filament Piece Lock">
+                      🔓 PIN FREE
+                    </button>
+                    <span id="lbl-elev" class="font-mono-tech text-amber-400">0%</span>
+                  </div>
+                </div>
+                <input id="sld-elev" type="range" min="0" max="100" step="1" value="0" class="nf-slider" />
+              </div>
+
+              <!-- 5. Front Dual Axle with Rear Counter Steering -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="text-slate-300">4. Counter-Steer (4 Axles)</span>
+                  <span id="lbl-steer" class="font-mono-tech text-sky-400">0°</span>
+                </div>
+                <input id="sld-steer" type="range" min="-30" max="30" step="1" value="0" class="nf-slider" />
+              </div>
+
+              <button id="btn-showcase" class="w-full py-1.5 rounded text-[11px] font-tactical font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition">
+                ▶ AUTO-DEMO ALL PRINTABLES MOVEMENTS
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- PANE 2: VEHICLE CONSTRUCTION ASSEMBLY & 16 PRINTABLES PLATES  -->
+        <!-- ============================================================= -->
+        <section id="pane-build" class="tab-pane hidden space-y-2.5">
+          
+          <!-- 7-Stage Assembly Sequencer -->
+          <div class="rounded-lg bg-slate-900/80 border border-amber-500/35 p-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-tactical font-bold text-amber-400">🔩 7-STEP CONSTRUCTION ASSEMBLY</span>
+              <span id="lbl-build-step" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">STEP 7/7</span>
+            </div>
+
+            <div id="txt-build-desc" class="text-[11px] text-slate-300 bg-slate-950/80 rounded p-2 border border-slate-800 leading-snug">
+              7. Mating of Parts: RIVANA telescopic boom, twin hooks, and full 16-plate assembly complete.
+            </div>
+
+            <!-- Interactive Stage Pills -->
+            <div id="build-pills" class="grid grid-cols-7 gap-1"></div>
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="btn-step-prev" class="py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-tactical border border-slate-600">◀ PREV</button>
+              <button id="btn-step-auto" class="py-1.5 rounded bg-amber-500/25 hover:bg-amber-500/35 text-amber-300 text-[11px] font-tactical font-bold border border-amber-400/50">▶ AUTO</button>
+              <button id="btn-step-next" class="py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-tactical border border-slate-600">NEXT ▶</button>
+            </div>
+
+            <!-- CAD Exploded View -->
+            <div class="pt-1.5 border-t border-slate-800">
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-300">💥 CAD Exploded View</span>
+                <span id="lbl-explode" class="font-mono-tech text-sky-400">0%</span>
+              </div>
+              <input id="sld-explode" type="range" min="0" max="100" step="1" value="0" class="nf-slider" />
+            </div>
+          </div>
+
+          <!-- Printables 16 Plates Explorer -->
+          <div class="rounded-lg bg-slate-900/80 border border-slate-700/70 p-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-tactical font-bold text-sky-300">📦 16 PRINTABLES PLATES (3MF)</span>
+              <button id="btn-show-all-plates" class="text-[10px] font-mono-tech text-amber-300 hover:underline">SHOW ALL</button>
+            </div>
+            <p class="text-[10px] text-slate-400">Tap a plate to flash/highlight in 3D; tap eye to isolate/toggle.</p>
+            <div id="plates-list" class="space-y-1 max-h-48 overflow-y-auto nf-scroll pr-1"></div>
+          </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- PANE 3: CHARACTER-LIKE CREW & VEHICLE MORPH / PALETTE EDITOR  -->
+        <!-- ============================================================= -->
+        <section id="pane-char" class="tab-pane hidden space-y-2.5">
+          
+          <!-- 3D Operator Crew Character Editor -->
+          <div class="rounded-lg bg-slate-900/80 border border-amber-500/35 p-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-tactical font-bold text-amber-400">🧑‍🔧 3D CREW OPERATOR EDITOR</span>
+              <label class="flex items-center gap-1 text-[10px] font-mono-tech text-slate-300 cursor-pointer">
+                <input id="chk-crew-vis" type="checkbox" checked class="accent-amber-500" /> ACTIVE
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <div>
+                <label class="text-[9px] font-mono-tech text-slate-400 block mb-0.5">CREW STATION / POSE</label>
+                <select id="sel-crew-pose" class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-200">
+                  <option value="spotter">Field Spotter (Beside Rig)</option>
+                  <option value="driver">Seated Cabin Driver</option>
+                  <option value="turret">Crane Deck Engineer</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[9px] font-mono-tech text-slate-400 block mb-0.5">HEADGEAR / HELMET</label>
+                <select id="sel-crew-helm" class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-200">
+                  <option value="hardhat">Safety Hardhat</option>
+                  <option value="visor">Frontier Tac-Visor</option>
+                  <option value="cap">Field Engineer Cap</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 items-center">
+              <div>
+                <div class="flex justify-between text-[10px] mb-0.5">
+                  <span class="text-slate-300">Crew Scale</span>
+                  <span id="lbl-crew-scale" class="font-mono-tech text-amber-400">1.0x</span>
+                </div>
+                <input id="sld-crew-scale" type="range" min="0.7" max="1.5" step="0.05" value="1.0" class="nf-slider" />
+              </div>
+              <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1 rounded border border-slate-800">
+                <span class="text-[10px] text-slate-300">Suit Color</span>
+                <input id="clr-crew-suit" type="color" value="#2563eb" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Vehicle Character-Style Proportion Morphs & Filament Swatches -->
+          <div class="rounded-lg bg-slate-900/80 border border-slate-700/70 p-2.5 space-y-2">
+            <span class="text-xs font-tactical font-bold text-sky-300 block">🎛️ RIG MORPH & 5-FILAMENT PALETTE</span>
+
+            <!-- Presets -->
+            <div class="grid grid-cols-4 gap-1 text-[10px] font-tactical">
+              <button onclick="applyFilamentPreset('printables')" class="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">RIVANA</button>
+              <button onclick="applyFilamentPreset('frontier')" class="py-1 rounded bg-slate-800 text-sky-300 border border-slate-600">FRONTIER</button>
+              <button onclick="applyFilamentPreset('military')" class="py-1 rounded bg-slate-800 text-emerald-300 border border-slate-600">MIL-SPEC</button>
+              <button onclick="applyFilamentPreset('arctic')" class="py-1 rounded bg-slate-800 text-slate-200 border border-slate-600">ARCTIC</button>
+            </div>
+
+            <!-- 5 Exact Printables Filament Color Pickers -->
+            <div class="grid grid-cols-5 gap-1 text-center pt-1">
+              <label class="bg-slate-950/70 p-1 rounded border border-slate-800 cursor-pointer">
+                <input id="fil-yellow" type="color" value="#f4b41a" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+                <span class="block text-[8px] font-mono-tech text-slate-400">YLW</span>
+              </label>
+              <label class="bg-slate-950/70 p-1 rounded border border-slate-800 cursor-pointer">
+                <input id="fil-red" type="color" value="#d9381e" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+                <span class="block text-[8px] font-mono-tech text-slate-400">RED</span>
+              </label>
+              <label class="bg-slate-950/70 p-1 rounded border border-slate-800 cursor-pointer">
+                <input id="fil-white" type="color" value="#eceef2" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+                <span class="block text-[8px] font-mono-tech text-slate-400">WHT</span>
+              </label>
+              <label class="bg-slate-950/70 p-1 rounded border border-slate-800 cursor-pointer">
+                <input id="fil-grey" type="color" value="#7b8494" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+                <span class="block text-[8px] font-mono-tech text-slate-400">GRY</span>
+              </label>
+              <label class="bg-slate-950/70 p-1 rounded border border-slate-800 cursor-pointer">
+                <input id="fil-black" type="color" value="#1e222a" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+                <span class="block text-[8px] font-mono-tech text-slate-400">BLK</span>
+              </label>
+            </div>
+
+            <!-- Character-Like Vehicle Morph Sliders -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div>
+                <div class="flex justify-between text-[10px] mb-0.5">
+                  <span class="text-slate-300">Tire Size</span>
+                  <span id="lbl-morph-wheel" class="font-mono-tech text-sky-400">1.00x</span>
+                </div>
+                <input id="sld-morph-wheel" type="range" min="0.8" max="1.35" step="0.05" value="1.0" class="nf-slider" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] mb-0.5">
+                  <span class="text-slate-300">Ride Lift</span>
+                  <span id="lbl-morph-lift" class="font-mono-tech text-sky-400">0.0</span>
+                </div>
+                <input id="sld-morph-lift" type="range" min="-0.15" max="0.35" step="0.02" value="0" class="nf-slider" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- PANE 4: TERRAIN & GRID SANDBOX EDITOR                         -->
+        <!-- ============================================================= -->
+        <section id="pane-world" class="tab-pane hidden space-y-2.5">
+          
+          <!-- Terrain Biome & Heightfield Sculpting -->
+          <div class="rounded-lg bg-slate-900/80 border border-amber-500/35 p-2.5 space-y-2">
+            <span class="text-xs font-tactical font-bold text-amber-400 block">🏔️ 3D TERRAIN BIOME & SCULPTOR</span>
+
+            <div class="grid grid-cols-2 gap-1.5 text-[10px] font-tactical">
+              <button onclick="setBiome('printbed')" class="py-1.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">🖨️ PRUSA PRINT BED</button>
+              <button onclick="setBiome('frontier')" class="py-1.5 rounded bg-slate-800 text-sky-300 border border-slate-600">🏜️ FRONTIER MESA</button>
+              <button onclick="setBiome('quarry')" class="py-1.5 rounded bg-slate-800 text-slate-200 border border-slate-600">🪨 ROCKY QUARRY</button>
+              <button onclick="setBiome('arctic')" class="py-1.5 rounded bg-slate-800 text-cyan-200 border border-slate-600">❄️ TUNDRA ICE</button>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-300">Terrain Elevation / Hills</span>
+                <span id="lbl-ter-amp" class="font-mono-tech text-amber-400">0.0m</span>
+              </div>
+              <input id="sld-ter-amp" type="range" min="0" max="2.4" step="0.05" value="0" class="nf-slider" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-300">Ridge Frequency</span>
+                <span id="lbl-ter-freq" class="font-mono-tech text-sky-400">1.0x</span>
+              </div>
+              <input id="sld-ter-freq" type="range" min="0.4" max="2.5" step="0.1" value="1.0" class="nf-slider" />
+            </div>
+          </div>
+
+          <!-- Grid & Field Recovery Props -->
+          <div class="rounded-lg bg-slate-900/80 border border-slate-700/70 p-2.5 space-y-2">
+            <span class="text-xs font-tactical font-bold text-sky-300 block">📐 TACTICAL GRID & FIELD PROPS</span>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btn-grid-toggle" class="py-1.5 rounded text-[11px] font-tactical font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">
+                # GRID: ON
+              </button>
+              <button id="btn-grid-style" class="py-1.5 rounded text-[11px] font-tactical font-bold bg-slate-800 text-slate-200 border border-slate-600">
+                STYLE: RTS TACTICAL
+              </button>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-300">Grid Cell Density</span>
+                <span id="lbl-grid-div" class="font-mono-tech text-sky-400">40</span>
+              </div>
+              <input id="sld-grid-div" type="range" min="16" max="80" step="4" value="40" class="nf-slider" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button id="btn-spawn-pod" class="py-1.5 rounded text-[10px] font-tactical font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                + SPAWN CARGO POD
+              </button>
+              <button id="btn-clear-pods" class="py-1.5 rounded text-[10px] font-tactical font-bold bg-slate-800 text-slate-300 border border-slate-600">
+                ↺ RESET PROPS
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- PANE 5: CSS WORKS & LIGHTING / VIEWPORT STUDIO                -->
+        <!-- ============================================================= -->
+        <section id="pane-css" class="tab-pane hidden space-y-2.5">
+          
+          <div class="rounded-lg bg-slate-900/80 border border-amber-500/35 p-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-tactical font-bold text-amber-400">✨ CSS WORKS POST-FX PIPELINE</span>
+              <button id="btn-css-reset" class="text-[10px] font-mono-tech text-sky-300 hover:underline">RESET</button>
+            </div>
+
+            <!-- CSS Works Quick Looks -->
+            <div class="grid grid-cols-4 gap-1 text-[9px] font-tactical">
+              <button onclick="applyCssPreset('studio')" class="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">STUDIO</button>
+              <button onclick="applyCssPreset('cinematic')" class="py-1 rounded bg-slate-800 text-slate-200 border border-slate-600">CINEMA</button>
+              <button onclick="applyCssPreset('blueprint')" class="py-1 rounded bg-slate-800 text-sky-300 border border-slate-600">CAD HUD</button>
+              <button onclick="applyCssPreset('nvg')" class="py-1 rounded bg-slate-800 text-emerald-300 border border-slate-600">NVG OPS</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <div class="flex justify-between text-[10px]"><span>Brightness</span><span id="lbl-fx-br" class="font-mono-tech text-amber-400">100%</span></div>
+                <input id="sld-fx-br" type="range" min="60" max="150" value="100" class="nf-slider" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px]"><span>Contrast</span><span id="lbl-fx-ct" class="font-mono-tech text-amber-400">103%</span></div>
+                <input id="sld-fx-ct" type="range" min="70" max="160" value="103" class="nf-slider" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px]"><span>Saturation</span><span id="lbl-fx-st" class="font-mono-tech text-sky-400">106%</span></div>
+                <input id="sld-fx-st" type="range" min="0" max="200" value="106" class="nf-slider" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px]"><span>Hue Rotate</span><span id="lbl-fx-hu" class="font-mono-tech text-sky-400">0°</span></div>
+                <input id="sld-fx-hu" type="range" min="-180" max="180" value="0" class="nf-slider" />
+              </div>
+            </div>
+
+            <!-- Overlay Checkboxes -->
+            <div class="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-mono-tech">
+              <label class="flex items-center gap-1 bg-slate-950/70 p-1.5 rounded border border-slate-800 cursor-pointer">
+                <input id="chk-scanlines" type="checkbox" class="accent-amber-500" /> CRT
+              </label>
+              <label class="flex items-center gap-1 bg-slate-950/70 p-1.5 rounded border border-slate-800 cursor-pointer">
+                <input id="chk-vignette" type="checkbox" checked class="accent-amber-500" /> VIGNETTE
+              </label>
+              <label class="flex items-center gap-1 bg-slate-950/70 p-1.5 rounded border border-slate-800 cursor-pointer">
+                <input id="chk-blueprint" type="checkbox" class="accent-sky-400" /> CAD HUD
+              </label>
+            </div>
+          </div>
+
+          <!-- UI Glass & 3D Lighting Environment -->
+          <div class="rounded-lg bg-slate-900/80 border border-slate-700/70 p-2.5 space-y-2">
+            <span class="text-xs font-tactical font-bold text-sky-300 block">☀️ LIGHTING & UI GLASSMORPHISM</span>
+            <div class="grid grid-cols-3 gap-1 text-[10px] font-tactical">
+              <button onclick="setLighting('day')" class="py-1 rounded bg-slate-800 text-amber-200 border border-slate-600">☀️ STUDIO</button>
+              <button onclick="setLighting('sunset')" class="py-1 rounded bg-slate-800 text-orange-300 border border-slate-600">🌅 DUSK</button>
+              <button onclick="setLighting('night')" class="py-1 rounded bg-slate-800 text-sky-300 border border-slate-600">🌙 NIGHT</button>
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]"><span>UI Glass Blur</span><span id="lbl-ui-blur" class="font-mono-tech text-sky-400">14px</span></div>
+              <input id="sld-ui-blur" type="range" min="0" max="28" value="14" class="nf-slider" />
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </aside>
+
+  <!-- =================================================================== -->
+  <!-- COMPACT PART INSPECTOR TOAST / TELEMETRY PILL (TOP-RIGHT)           -->
+  <!-- =================================================================== -->
+  <div id="hud-toast" class="fixed top-2.5 right-2.5 z-20 nf-panel rounded-lg px-3 py-1.5 text-[11px] font-mono-tech text-amber-300 border border-amber-500/35 max-w-[230px] sm:max-w-xs pointer-events-none transition-opacity duration-300">
+    TAP PART TO INSPECT &bull; DRAG TO ORBIT
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MOBILE TOUCH DRIVE D-PAD (HIDDEN BY DEFAULT, TOGGLED IN RTS TAB)    -->
+  <!-- =================================================================== -->
+  <div id="drive-pad" class="hidden fixed bottom-4 right-4 z-30 nf-panel rounded-2xl p-2.5 border border-amber-500/40">
+    <div class="text-[9px] font-tactical text-center text-amber-400 mb-1">8x8 COUNTER-STEER</div>
+    <div class="grid grid-cols-3 gap-1.5 w-32 h-32">
+      <div></div>
+      <button data-drive="fwd" class="drive-btn rounded-lg bg-slate-800 active:bg-amber-500/40 border border-slate-600 text-lg flex items-center justify-center">▲</button>
+      <div></div>
+      <button data-drive="left" class="drive-btn rounded-lg bg-slate-800 active:bg-amber-500/40 border border-slate-600 text-lg flex items-center justify-center">◀</button>
+      <button data-drive="brake" class="drive-btn rounded-lg bg-red-500/20 active:bg-red-500/40 border border-red-500/40 text-[10px] font-mono-tech flex items-center justify-center">STOP</button>
+      <button data-drive="right" class="drive-btn rounded-lg bg-slate-800 active:bg-amber-500/40 border border-slate-600 text-lg flex items-center justify-center">▶</button>
+      <div></div>
+      <button data-drive="rev" class="drive-btn rounded-lg bg-slate-800 active:bg-amber-500/40 border border-slate-600 text-lg flex items-center justify-center">▼</button>
+      <div></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PRINTABLES 16-PLATE METADATA & 7-STAGE CONSTRUCTION DEFINITIONS
+    // =========================================================================
+    const PRINT_PLATES = [
+      { id: 1,  name: 'Plate1-Yellow',       colorKey: 'yellow', step: 1, desc: 'Chassis deck & synchronizing gear peg base' },
+      { id: 2,  name: 'Plate2-Yellow',       colorKey: 'yellow', step: 5, desc: 'Armored forward cabin shell & doors' },
+      { id: 3,  name: 'Plate3-Grey',         colorKey: 'grey',   step: 1, desc: 'Front bumper, side boarding steps & brackets' },
+      { id: 4,  name: 'Plate4-Grey',         colorKey: 'grey',   step: 1, desc: '4-Axle counter-steering spine & tie rods' },
+      { id: 5,  name: 'Plate5-Grey',         colorKey: 'grey',   step: 3, desc: 'Sliding elevator beams & outrigger foot pads' },
+      { id: 6,  name: 'Plate6-Red',          colorKey: 'red',    step: 7, desc: 'Main crane boom outer & inner telescopic arm' },
+      { id: 7,  name: 'Plate7-Red',          colorKey: 'red',    step: 4, desc: 'Ribbed side radiator cages & hydraulic pistons' },
+      { id: 8,  name: 'Plate8-Red',          colorKey: 'red',    step: 3, desc: 'Synchronized front & rear elevator leg arms' },
+      { id: 9,  name: 'Plate9-White',        colorKey: 'white',  step: 3, desc: 'Mid-chassis elevator towers & filament lock port' },
+      { id: 10, name: 'Plate10-White',       colorKey: 'white',  step: 6, desc: 'Turret A-frame cheeks & upper boom spine trim' },
+      { id: 11, name: 'Plate11-Black',       colorKey: 'black',  step: 4, desc: 'Diesel engine block housing & boom collars' },
+      { id: 12, name: 'Plate12-Black',       colorKey: 'black',  step: 6, desc: 'Tilt linkage arms, pulleys & dual crane hooks' },
+      { id: 13, name: 'Plate13-Black',       colorKey: 'black',  step: 2, desc: 'Meshing synchronizing gears with timing marks' },
+      { id: 14, name: 'Plate14-Black&White', colorKey: 'black',  step: 1, desc: '10x Heavy off-road tires with curved RIVANA text' },
+      { id: 15, name: 'Plate15-Black&White', colorKey: 'black',  step: 7, desc: 'RIVANA boom nameplate & LT90 rear lock badge' },
+      { id: 16, name: 'Plate16-PETG',        colorKey: 'black',  step: 6, desc: 'Turret click-detent ring (Print in PETG)' }
+    ];
+
+    const BUILD_STEPS = [
+      '1. Base Chassis & 4-Axle Counter-Steering: Assemble yellow lower deck, grey axle spine, and 8 RIVANA wheels.',
+      '2. Synchronizing Gears: Insert black meshing spur gears onto yellow pegs aligning the timing lines.',
+      '3. Synchronized Elevators & Lock: Mount white towers, red outrigger arms, LT90 guard, and filament lock port.',
+      '4. Powerpack & Dual Spares: Install black engine block, ribbed red radiator barrels, and angled spare tires.',
+      '5. Assembly of Cabin: Mate yellow armored truck cab, black windshield frame, headlights, and grey bumper.',
+      '6. PETG Click Turret & Tilt Arms: Snap Plate-16 PETG click ring, white/red turret cheeks, and black tilt links.',
+      '7. Mating of Parts: Mount RIVANA telescopic crane boom, dual winch hooks, and complete full inspection.'
+    ];
+
+    // =========================================================================
+    // 2. SANDBOX APPLICATION STATE
+    // =========================================================================
+    const state = {
+      // Kinematics
+      tiltDeg: 8,
+      turretDeg: 0,
+      lastClickDetent: 0,
+      telePct: 0,
+      winchPct: 18,
+      elevPct: 0,
+      filamentLocked: false,
+      steerDeg: 0,
+      // Assembly
+      buildStep: 7,
+      autoBuilding: false,
+      autoBuildTimer: 0,
+      explodePct: 0,
+      xrayGears: false,
+      plateVis: {},
+      // RTS Unit & Driving
+      brandText: 'RIVANA',
+      codeText: 'LT90',
+      factionColor: '#f59e0b',
+      tapToMove: true,
+      truckPos: { x: 0, z: 0, heading: 0, speed: 0, wheelSpin: 0 },
+      waypoint: null,
+      driveInput: { fwd: false, rev: false, left: false, right: false },
+      showcaseActive: false,
+      showcaseTime: 0,
+      hookedPod: null,
+      // Character & Morphs
+      crewVisible: true,
+      crewPose: 'spotter',
+      crewHelm: 'hardhat',
+      crewScale: 1.0,
+      wheelMorph: 1.0,
+      rideLift: 0.0,
+      // World / Terrain / Grid
+      terAmp: 0.0,
+      terFreq: 1.0,
+      biome: 'printbed',
+      gridVisible: true,
+      gridStyle: 'rts',
+      gridDiv: 40,
+      // Audio
+      soundOn: true
+    };
+    PRINT_PLATES.forEach(p => state.plateVis[p.id] = true);
+
+    // =========================================================================
+    // 3. PROCEDURAL WEBAUDIO MECHANICAL & RTS SYNTHESIZER
+    // =========================================================================
+    let audioCtx = null;
+    function playSynth(type) {
+      if (!state.soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'click') {
+          // PETG Turret Click Detent sound
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.035);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+          osc.start(now);
+          osc.stop(now + 0.04);
+        } else if (type === 'snap') {
+          // Assembly part mating snap
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(780, now + 0.07);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.085);
+        } else if (type === 'ping') {
+          // RTS Waypoint / Grapple confirmation
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.setValueAtTime(780, now + 0.06);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+      } catch (e) {
+        // Ignore audio autoplay blocks cleanly
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('hud-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.opacity = '1';
+    }
+
+    // =========================================================================
+    // 4. THREE.JS SCENE, MATERIALS & PROCEDURAL DECAL TEXTURES
+    // =========================================================================
+    let scene, camera, renderer, raycaster, pointerNDC;
+    let ambientLight, sunLight, fillLight, hemiLight;
+    let terrainMesh, gridHelper, prusaBedBorder;
+    let truckRoot, chassisBodyGroup, cabGroup, turretGroup, boomPivotGroup, teleBoomGroup, hookCableGroup, hookBlockGroup;
+    let factionRingMesh, waypointGroup, crewGroup;
+
+    const materials = {};
+    const plateMeshes = {};
+    const explodeTargets = [];
+    const axleHubs = [];       // 4 axles x 2 sides for steering
+    const rollingWheels = [];  // 8 road wheels for spin
+    const syncGears = [];      // Meshing internal gears
+    const elevators = [];      // 4 synchronized unfolding outriggers
+    const cargoPods = [];
+    let filamentPinMesh = null;
+    let tiltRodL = null, tiltRodR = null;
+
+    // Offscreen Canvas Textures for RIVANA Tire Sidewall, Boom Nameplate & LT90 Plate
+    let tireSidewallTex, boomPlateTex, rearCodeTex, radGrilleTex;
+
+    function buildDecalTextures() {
+      // 1. Tire Sidewall Texture with curved white "RIVANA" lettering (Plate 14)
+      const tc = document.createElement('canvas');
+      tc.width = 256; tc.height = 256;
+      const tctx = tc.getContext('2d');
+      tctx.fillStyle = '#1b1f26';
+      tctx.fillRect(0, 0, 256, 256);
+
+      // Subtle tread lug notches around outer rim
+      tctx.strokeStyle = '#2b313c';
+      tctx.lineWidth = 8;
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        tctx.beginPath();
+        tctx.moveTo(128 + Math.cos(a) * 102, 128 + Math.sin(a) * 102);
+        tctx.lineTo(128 + Math.cos(a) * 124, 128 + Math.sin(a) * 124);
+        tctx.stroke();
+      }
+
+      // Curved Brand Text along top arc
+      const label = (state.brandText || 'RIVANA').toUpperCase();
+      tctx.save();
+      tctx.translate(128, 128);
+      tctx.fillStyle = '#f1f5f9';
+      tctx.font = 'bold 25px "Chakra Petch", sans-serif';
+      tctx.textAlign = 'center';
+      tctx.textBaseline = 'middle';
+      const spread = 0.22;
+      const startAngle = -Math.PI / 2 - ((label.length - 1) * spread) / 2;
+      for (let i = 0; i < label.length; i++) {
+        const ang = startAngle + i * spread;
+        tctx.save();
+        tctx.rotate(ang + Math.PI / 2);
+        tctx.fillText(label[i], 0, -82);
+        tctx.restore();
+      }
+      tctx.restore();
+
+      if (tireSidewallTex) {
+        tireSidewallTex.image = tc;
+        tireSidewallTex.needsUpdate = true;
+      } else {
+        tireSidewallTex = new THREE.CanvasTexture(tc);
+      }
+
+      // 2. Boom Nameplate Texture ("RIVANA" white raised letters on black plate - Plate 15)
+      const bc = document.createElement('canvas');
+      bc.width = 512; bc.height = 128;
+      const bctx = bc.getContext('2d');
+      bctx.fillStyle = '#14181f';
+      bctx.fillRect(0, 0, 512, 128);
+      bctx.strokeStyle = '#e2e8f0';
+      bctx.lineWidth = 6;
+      bctx.strokeRect(8, 8, 496, 112);
+      bctx.fillStyle = '#f8fafc';
+      bctx.font = '700 72px "Chakra Petch", sans-serif';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillText(label, 256, 66);
+
+      if (boomPlateTex) {
+        boomPlateTex.image = bc;
+        boomPlateTex.needsUpdate = true;
+      } else {
+        boomPlateTex = new THREE.CanvasTexture(bc);
+      }
+
+      // 3. Rear Mudguard Lock Badge ("LT90" - Plate 15)
+      const rc = document.createElement('canvas');
+      rc.width = 256; rc.height = 128;
+      const rctx = rc.getContext('2d');
+      rctx.fillStyle = '#14181f';
+      rctx.fillRect(0, 0, 256, 128);
+      rctx.strokeStyle = '#e2e8f0';
+      rctx.lineWidth = 8;
+      rctx.strokeRect(10, 10, 236, 108);
+      rctx.fillStyle = '#f8fafc';
+      rctx.font = '700 66px "JetBrains Mono", monospace';
+      rctx.textAlign = 'center';
+      rctx.textBaseline = 'middle';
+      rctx.fillText((state.codeText || 'LT90').toUpperCase(), 128, 66);
+
+      if (rearCodeTex) {
+        rearCodeTex.image = rc;
+        rearCodeTex.needsUpdate = true;
+      } else {
+        rearCodeTex = new THREE.CanvasTexture(rc);
+      }
+
+      // 4. Red Ribbed Engine Radiator Grille Mesh Texture (Plate 7)
+      if (!radGrilleTex) {
+        const gc = document.createElement('canvas');
+        gc.width = 128; gc.height = 128;
+        const gctx = gc.getContext('2d');
+        gctx.fillStyle = '#c9331a';
+        gctx.fillRect(0, 0, 128, 128);
+        gctx.fillStyle = '#181b20';
+        for (let y = 10; y < 118; y += 18) {
+          for (let x = 8; x < 120; x += 18) {
+            gctx.fillRect(x, y, 11, 11);
+          }
+        }
+        radGrilleTex = new THREE.CanvasTexture(gc);
+      }
+    }
+
+    function initMaterials() {
+      buildDecalTextures();
+      materials.yellow = new THREE.MeshStandardMaterial({ color: 0xf4b41a, roughness: 0.38, metalness: 0.08 });
+      materials.red    = new THREE.MeshStandardMaterial({ color: 0xd9381e, roughness: 0.40, metalness: 0.08 });
+      materials.white  = new THREE.MeshStandardMaterial({ color: 0xeceef2, roughness: 0.35, metalness: 0.05 });
+      materials.grey   = new THREE.MeshStandardMaterial({ color: 0x7b8494, roughness: 0.45, metalness: 0.25 });
+      materials.black  = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.55, metalness: 0.12 });
+      materials.glass  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.65, transparent: true, opacity: 0.65 });
+      materials.tireSide = new THREE.MeshStandardMaterial({ map: tireSidewallTex, roughness: 0.72, metalness: 0.05 });
+      materials.boomSign = new THREE.MeshStandardMaterial({ map: boomPlateTex, roughness: 0.35 });
+      materials.codeSign = new THREE.MeshStandardMaterial({ map: rearCodeTex, roughness: 0.35 });
+      materials.radMesh  = new THREE.MeshStandardMaterial({ map: radGrilleTex, roughness: 0.45 });
+      materials.pinGreen = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, roughness: 0.3 });
+    }
+
+    // Helper to register every part with a Printables Plate ID, Assembly Step, and Explode Vector
+    function regPart(mesh, plateId, explodeVec, label) {
+      const plate = PRINT_PLATES.find(p => p.id === plateId);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.plateId = plateId;
+      mesh.userData.step = plate ? plate.step : 1;
+      mesh.userData.partLabel = label || (plate ? plate.name : 'MMRS Part');
+      if (!plateMeshes[plateId]) plateMeshes[plateId] = [];
+      plateMeshes[plateId].push(mesh);
+
+      if (explodeVec) {
+        explodeTargets.push({
+          obj: mesh,
+          basePos: mesh.position.clone(),
+          offset: explodeVec.clone()
+        });
+      }
+      return mesh;
+    }
+
+    // =========================================================================
+    // 5. DETAILED MMRS CRANE TRUCK 3D CONSTRUCTION (PRINTABLES #753654)
+    // =========================================================================
+    function createWheelUnit(isSpare) {
+      const wg = new THREE.Group();
+      // Tire Cylinder with curved RIVANA sidewall texture
+      const tireGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 24);
+      tireGeo.rotateX(Math.PI / 2);
+      const tire = new THREE.Mesh(tireGeo, [materials.black, materials.tireSide, materials.tireSide]);
+      regPart(tire, 14, null, 'Off-Road RIVANA Tire (Plate 14)');
+      wg.add(tire);
+
+      // Rugged outer tread lugs
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const lug = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.35), materials.black);
+        lug.position.set(Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0);
+        lug.rotation.z = a;
+        regPart(lug, 14, null, 'Tire Tread Block (Plate 14)');
+        wg.add(lug);
+      }
+
+      // Deep Yellow Rim & Black Hub Center
+      const rimGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.36, 18);
+      rimGeo.rotateX(Math.PI / 2);
+      const rim = new THREE.Mesh(rimGeo, materials.yellow);
+      regPart(rim, 1, null, 'Yellow Wheel Rim (Plate 1)');
+      wg.add(rim);
+
+      const hubGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.38, 12);
+      hubGeo.rotateX(Math.PI / 2);
+      const hub = new THREE.Mesh(hubGeo, materials.black);
+      regPart(hub, 12, null, 'Axle Retaining Pin (Plate 12)');
+      wg.add(hub);
+
+      if (!isSpare) rollingWheels.push(wg);
+      return wg;
+    }
+
+    function createSpurGear(radius, teethCount, plateId) {
+      const gg = new THREE.Group();
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.84, radius * 0.84, 0.14, 20), materials.black);
+      regPart(disk, plateId, null, 'Synchronizing Spur Gear (Plate 13)');
+      gg.add(disk);
+
+      for (let i = 0; i < teethCount; i++) {
+        const a = (i / teethCount) * Math.PI * 2;
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.12), materials.black);
+        tooth.position.set(Math.cos(a) * radius * 0.9, 0, Math.sin(a) * radius * 0.9);
+        tooth.rotation.y = -a;
+        regPart(tooth, plateId, null, 'Gear Tooth (Plate 13)');
+        gg.add(tooth);
+      }
+
+      // White timing alignment mark (shown in Printables video at 00:19)
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.65, 0.15, 0.03), materials.white);
+      mark.position.set(radius * 0.3, 0, 0);
+      regPart(mark, plateId, null, 'Gear Timing Alignment Line');
+      gg.add(mark);
+      return gg;
+    }
+
+    function buildMMRSTruck() {
+      truckRoot = new THREE.Group();
+      scene.add(truckRoot);
+
+      // RTS Faction Selection Ring under vehicle
+      const ringGeo = new THREE.RingGeometry(2.6, 2.82, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      factionRingMesh = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: state.factionColor, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+      );
+      factionRingMesh.position.y = 0.03;
+      truckRoot.add(factionRingMesh);
+
+      chassisBodyGroup = new THREE.Group();
+      truckRoot.add(chassisBodyGroup);
+
+      // -----------------------------------------------------------------------
+      // STAGE 1: 4-AXLE COUNTER-STEER BASE & YELLOW FENDER DECK
+      // Truck length along X: Front = +X, Rear = -X
+      // -----------------------------------------------------------------------
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.24, 1.05), materials.grey);
+      spine.position.set(-0.05, 0.62, 0);
+      regPart(spine, 4, new THREE.Vector3(0, -0.45, 0), '4-Axle Counter-Steer Spine (Plate 4)');
+      chassisBodyGroup.add(spine);
+
+      // Yellow Fender Deck over Axles (Plate 1)
+      const yellowDeck = new THREE.Mesh(new THREE.BoxGeometry(5.35, 0.18, 1.88), materials.yellow);
+      yellowDeck.position.set(-0.02, 0.84, 0);
+      regPart(yellowDeck, 1, new THREE.Vector3(0, -0.2, 0), 'Yellow Lower Fender Deck (Plate 1)');
+      chassisBodyGroup.add(yellowDeck);
+
+      // 4 Axles: Front Dual (+1.95, +0.85) & Rear Counter-Steer (-0.65, -1.75)
+      const axleX = [1.95, 0.85, -0.65, -1.75];
+      const steerRatio = [1.0, 0.68, -0.68, -1.0]; // Exact Front + Rear Counter-Steering!
+      axleX.forEach((ax, idx) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 1.55), materials.grey);
+        beam.position.set(ax, 0.48, 0);
+        regPart(beam, 4, new THREE.Vector3(0, -0.55, 0), `Axle ${idx + 1} Beam (Plate 4)`);
+        chassisBodyGroup.add(beam);
+
+        [-1, 1].forEach(side => {
+          const steerPivot = new THREE.Group();
+          steerPivot.position.set(ax, 0.46, side * 0.88);
+          chassisBodyGroup.add(steerPivot);
+
+          const wheel = createWheelUnit(false);
+          steerPivot.add(wheel);
+          explodeTargets.push({
+            obj: wheel,
+            basePos: wheel.position.clone(),
+            offset: new THREE.Vector3(0, -0.2, side * 0.85)
+          });
+
+          axleHubs.push({ pivot: steerPivot, ratio: steerRatio[idx] });
+        });
+      });
+
+      // Grey Side Boarding Ladder Steps between Axle 2 and 3 (00:06 in video)
+      [-1, 1].forEach(side => {
+        const stepBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.14), materials.grey);
+        stepBox.position.set(0.1, 0.58, side * 0.92);
+        regPart(stepBox, 3, new THREE.Vector3(0, -0.25, side * 0.6), 'Side Boarding Step (Plate 3)');
+        chassisBodyGroup.add(stepBox);
+      });
+
+      // -----------------------------------------------------------------------
+      // STAGE 2: INTERNAL SYNCHRONIZING GEARS ON YELLOW PEGS (00:19 - 00:22)
+      // -----------------------------------------------------------------------
+      const gearTray = new THREE.Group();
+      gearTray.position.set(-0.35, 0.98, 0);
+      chassisBodyGroup.add(gearTray);
+
+      const gearPositions = [-0.72, -0.24, 0.24, 0.72];
+      gearPositions.forEach((gx, idx) => {
+        const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 12), materials.yellow);
+        peg.position.set(gx, 0.05, 0);
+        regPart(peg, 1, new THREE.Vector3(0, 0.5, 0), 'Yellow Gear Alignment Pin (Plate 1)');
+        gearTray.add(peg);
+
+        const gear = createSpurGear(0.24, 10, 13);
+        gear.position.set(gx, 0.12, 0);
+        if (idx % 2 === 1) gear.rotation.y = Math.PI / 10;
+        gearTray.add(gear);
+        syncGears.push({ mesh: gear, dir: idx % 2 === 0 ? 1 : -1 });
+      });
+
+      // -----------------------------------------------------------------------
+      // STAGE 3: SYNCHRONIZED OUTRIGGER ELEVATORS & FILAMENT LOCK (00:25, 00:34)
+      // -----------------------------------------------------------------------
+      // Mid-chassis White & Red Vertical Equipment Towers
+      const midWhiteTower = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 1.82), materials.white);
+      midWhiteTower.position.set(0.15, 1.40, 0);
+      regPart(midWhiteTower, 9, new THREE.Vector3(0, 0.65, 0), 'White Elevator Housing Tower (Plate 9)');
+      chassisBodyGroup.add(midWhiteTower);
+
+      // Front & Rear Red Outrigger Pillars + Unfolding Synchronized Elevator Arms
+      const elevConfigs = [
+        { x: 0.62,  zSide:  1, label: 'Front-Right Elevator Outrigger' },
+        { x: 0.62,  zSide: -1, label: 'Front-Left Elevator Outrigger' },
+        { x: -2.18, zSide:  1, label: 'Rear-Right Synchronized Elevator' },
+        { x: -2.18, zSide: -1, label: 'Rear-Left Synchronized Elevator' }
+      ];
+
+      elevConfigs.forEach(cfg => {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.36), materials.red);
+        housing.position.set(cfg.x, 1.38, cfg.zSide * 0.78);
+        regPart(housing, 8, new THREE.Vector3(0, 0.4, cfg.zSide * 0.65), `${cfg.label} Pillar (Plate 8)`);
+        chassisBodyGroup.add(housing);
+
+        // Articulated Unfolding Outrigger Arm Pivot
+        const armPivot = new THREE.Group();
+        armPivot.position.set(cfg.x, 1.56, cfg.zSide * 0.86);
+        chassisBodyGroup.add(armPivot);
+
+        const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.92, 0.20), materials.red);
+        outerArm.position.set(0, -0.44, cfg.zSide * 0.08);
+        regPart(outerArm, 8, new THREE.Vector3(0, 0.2, cfg.zSide * 0.9), `${cfg.label} Swing Leg (Plate 8)`);
+        armPivot.add(outerArm);
+
+        // Inner Grey Sliding Extension Beam + Articulated Black/Grey Foot Pad
+        const slideGroup = new THREE.Group();
+        slideGroup.position.set(0, -0.78, cfg.zSide * 0.10);
+        armPivot.add(slideGroup);
+
+        const innerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.14), materials.grey);
+        regPart(innerBeam, 5, null, 'Elevator Sliding Inner Strut (Plate 5)');
+        slideGroup.add(innerBeam);
+
+        const footPad = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.34), materials.black);
+        footPad.position.set(0, -0.24, 0);
+        regPart(footPad, 12, null, 'Outrigger Stabilizer Foot Pad (Plate 12)');
+        slideGroup.add(footPad);
+
+        elevators.push({ pivot: armPivot, slide: slideGroup, foot: footPad, zSide: cfg.zSide });
+      });
+
+      // LT90 Rear/Side Fender Plate + Filament Lock Pin Port (Shown at 00:25)
+      [-1, 1].forEach(side => {
+        const ltPlate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.06), materials.codeSign);
+        ltPlate.position.set(-2.22, 0.86, side * 0.94);
+        regPart(ltPlate, 15, new THREE.Vector3(-0.4, 0, side * 0.5), 'LT90 Identification Plate (Plate 15)');
+        chassisBodyGroup.add(ltPlate);
+      });
+
+      // Removable Filament Lock Pin in Front Elevator Tower
+      filamentPinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 10), materials.pinGreen);
+      filamentPinMesh.rotation.x = Math.PI / 2;
+      filamentPinMesh.position.set(0.45, 1.32, 0.96);
+      filamentPinMesh.visible = false;
+      chassisBodyGroup.add(filamentPinMesh);
+
+      // -----------------------------------------------------------------------
+      // STAGE 4: ENGINE POWERPACK, RIBBED RADIATORS & TWIN ANGLED SPARE TIRES
+      // -----------------------------------------------------------------------
+      const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.82, 1.16), materials.black);
+      engineBlock.position.set(1.12, 1.34, 0);
+      regPart(engineBlock, 11, new THREE.Vector3(0, 0.95, 0), 'Diesel Powerpack Block (Plate 11)');
+      chassisBodyGroup.add(engineBlock);
+
+      // Top black louvered vents
+      const topVent = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.76), materials.black);
+      topVent.position.set(1.12, 1.80, 0);
+      regPart(topVent, 11, new THREE.Vector3(0, 1.15, 0), 'Engine Top Louver Cover (Plate 11)');
+      chassisBodyGroup.add(topVent);
+
+      // Ribbed Red Side Radiator Barrels + Circular Vent Badge (IMG_0059.jpg)
+      [-1, 1].forEach(side => {
+        const radBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.46, 0.36), materials.radMesh);
+        radBarrel.position.set(1.12, 1.32, side * 0.74);
+        regPart(radBarrel, 7, new THREE.Vector3(0, 0.4, side * 0.85), 'Ribbed Red Radiator Cage (Plate 7)');
+        chassisBodyGroup.add(radBarrel);
+
+        const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 16), materials.white);
+        badge.rotation.x = Math.PI / 2;
+        badge.position.set(1.38, 1.24, side * 0.91);
+        regPart(badge, 9, new THREE.Vector3(0, 0.4, side * 1.0), 'Intake Slotted Round Badge (Plate 9)');
+        chassisBodyGroup.add(badge);
+      });
+
+      // Twin Angled Spare RIVANA Wheels cradled behind White Tower (IMG_0059.jpg)
+      [-1, 1].forEach(side => {
+        const spare = createWheelUnit(true);
+        spare.position.set(-0.58, 1.38, side * 0.72);
+        spare.rotation.z = 0.18;
+        chassisBodyGroup.add(spare);
+        explodeTargets.push({
+          obj: spare,
+          basePos: spare.position.clone(),
+          offset: new THREE.Vector3(0, 0.85, side * 0.75)
+        });
+      });
+
+      // -----------------------------------------------------------------------
+      // STAGE 5: ARMORED YELLOW FORWARD CABIN (00:23, 00:33)
+      // -----------------------------------------------------------------------
+      cabGroup = new THREE.Group();
+      cabGroup.position.set(2.26, 1.22, 0);
+      chassisBodyGroup.add(cabGroup);
+      explodeTargets.push({
+        obj: cabGroup,
+        basePos: cabGroup.position.clone(),
+        offset: new THREE.Vector3(1.15, 0.35, 0)
+      });
+
+      // Lower Cab Body
+      const cabLower = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.62, 1.84), materials.yellow);
+      cabLower.position.set(0, 0.02, 0);
+      regPart(cabLower, 2, null, 'Armored Yellow Cabin Lower Tub (Plate 2)');
+      cabGroup.add(cabLower);
+
+      // Sloped Upper Cabin & Roof
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.56, 1.76), materials.yellow);
+      cabRoof.position.set(-0.06, 0.56, 0);
+      regPart(cabRoof, 2, null, 'Yellow Cabin Roof & Pillars (Plate 2)');
+      cabGroup.add(cabRoof);
+
+      // Black Split Windshield Frame & Tinted Glass
+      const windFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 1.62), materials.black);
+      windFrame.position.set(0.42, 0.56, 0);
+      windFrame.rotation.z = 0.18;
+      regPart(windFrame, 11, null, 'Armored Split Windshield Frame (Plate 11)');
+      cabGroup.add(windFrame);
+
+      const glassPane = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.40, 1.78), materials.glass);
+      glassPane.position.set(-0.04, 0.55, 0);
+      cabGroup.add(glassPane);
+
+      // Front Grille, Twin Headlights & Grey Armored Bumper
+      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.24, 1.48), materials.black);
+      frontGrille.position.set(0.58, -0.02, 0);
+      regPart(frontGrille, 11, null, 'Front Intake Grille & Headlight Bezel (Plate 11)');
+      cabGroup.add(frontGrille);
+
+      [-0.56, 0.56].forEach(hz => {
+        const lamp = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.08, 0.08, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.7 })
+        );
+        lamp.rotation.z = Math.PI / 2;
+        lamp.position.set(0.61, -0.02, hz);
+        cabGroup.add(lamp);
+      });
+
+      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, 1.88), materials.grey);
+      frontBumper.position.set(0.62, -0.30, 0);
+      regPart(frontBumper, 3, null, 'Heavy Recovery Front Bumper (Plate 3)');
+      cabGroup.add(frontBumper);
+
+      // -----------------------------------------------------------------------
+      // STAGE 6: PETG CLICK TURRET & DUAL TILT LINKAGE ARMS (00:15 - 00:18)
+      // -----------------------------------------------------------------------
+      turretGroup = new THREE.Group();
+      turretGroup.position.set(-1.42, 1.02, 0);
+      chassisBodyGroup.add(turretGroup);
+      explodeTargets.push({
+        obj: turretGroup,
+        basePos: turretGroup.position.clone(),
+        offset: new THREE.Vector3(0, 1.15, 0)
+      });
+
+      // Plate 16 PETG Click-Detent Slewing Base
+      const petgRing = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.68, 0.18, 24), materials.black);
+      petgRing.position.set(0, 0.08, 0);
+      regPart(petgRing, 16, null, 'Turret Click Mechanism — Print in PETG (Plate 16)');
+      turretGroup.add(petgRing);
+
+      // Turret Red Deck & Angled White A-Frame Cheeks
+      const turretDeck = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 1.32), materials.red);
+      turretDeck.position.set(-0.12, 0.34, 0);
+      regPart(turretDeck, 8, null, 'Turret Lower Slewing Saddle (Plate 8)');
+      turretGroup.add(turretDeck);
+
+      [-1, 1].forEach(side => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.92, 0.16), materials.white);
+        cheek.position.set(-0.24, 0.86, side * 0.50);
+        cheek.rotation.z = 0.22;
+        regPart(cheek, 10, null, 'White Turret A-Frame Cheek Plate (Plate 10)');
+        turretGroup.add(cheek);
+      });
+
+      // Rear Red Counterweight Hook Tail
+      const tailArm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.56), materials.red);
+      tailArm.position.set(-0.88, 0.44, 0);
+      tailArm.rotation.z = 0.38;
+      regPart(tailArm, 8, null, 'Rear Recovery Spade Tail (Plate 8)');
+      turretGroup.add(tailArm);
+
+      // -----------------------------------------------------------------------
+      // STAGE 7: RIVANA TELESCOPIC CRANE BOOM & TWIN WINCH HOOKS
+      // -----------------------------------------------------------------------
+      boomPivotGroup = new THREE.Group();
+      boomPivotGroup.position.set(-0.48, 1.24, 0);
+      turretGroup.add(boomPivotGroup);
+      explodeTargets.push({
+        obj: boomPivotGroup,
+        basePos: boomPivotGroup.position.clone(),
+        offset: new THREE.Vector3(0, 0.95, 0)
+      });
+
+      // Rear Black Pulley Sheave Drum on Boom Heel
+      const heelPulley = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.88, 20), materials.black);
+      heelPulley.rotation.x = Math.PI / 2;
+      heelPulley.position.set(-0.12, 0.14, 0);
+      regPart(heelPulley, 12, null, 'Rear Boom Cable Sheave Drum (Plate 12)');
+      boomPivotGroup.add(heelPulley);
+
+      // Main Red Outer Crane Boom (Extends forward toward Cab along +X)
+      const mainBoom = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.48, 0.72), materials.red);
+      mainBoom.position.set(1.78, 0.08, 0);
+      regPart(mainBoom, 6, null, 'Main Red Recovery Boom Housing (Plate 6)');
+      boomPivotGroup.add(mainBoom);
+
+      // White Upper Spine Trim Plates along Boom
+      const whiteSpine = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.12, 0.56), materials.white);
+      whiteSpine.position.set(1.68, 0.35, 0);
+      regPart(whiteSpine, 10, null, 'White Boom Spine Reinforcement (Plate 10)');
+      boomPivotGroup.add(whiteSpine);
+
+      // Black Boom Reinforcement Collar Bands
+      [0.45, 2.75].forEach(bx => {
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.54, 0.78), materials.black);
+        collar.position.set(bx, 0.08, 0);
+        regPart(collar, 11, null, 'Black Boom Collar Band (Plate 11)');
+        boomPivotGroup.add(collar);
+      });
+
+      // "RIVANA" Side Nameplates on both sides of Main Boom (Plate 15)
+      [-1, 1].forEach(side => {
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.34, 0.05), materials.boomSign);
+        sign.position.set(1.62, 0.08, side * 0.38);
+        regPart(sign, 15, null, 'RIVANA Filament-Change Nameplate (Plate 15)');
+        boomPivotGroup.add(sign);
+      });
+
+      // Dynamic Tilt Linkage Arms / Pistons connecting Turret to Boom (00:15)
+      tiltRodL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.10), materials.red);
+      tiltRodR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.10), materials.red);
+      tiltRodL.position.set(0.38, 0.65, 0.58);
+      tiltRodR.position.set(0.38, 0.65, -0.58);
+      regPart(tiltRodL, 7, null, 'Hydraulic Swing Arm Tilt Strut L (Plate 7)');
+      regPart(tiltRodR, 7, null, 'Hydraulic Swing Arm Tilt Strut R (Plate 7)');
+      turretGroup.add(tiltRodL, tiltRodR);
+
+      // Telescopic Extending Inner Boom Head + Dual Black Recovery Hooks
+      teleBoomGroup = new THREE.Group();
+      teleBoomGroup.position.set(3.65, 0.08, 0);
+      boomPivotGroup.add(teleBoomGroup);
+
+      const innerBoom = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.36, 0.52), materials.red);
+      innerBoom.position.set(-0.75, 0, 0);
+      regPart(innerBoom, 6, null, 'Telescopic Inner Boom Stage (Plate 6)');
+      teleBoomGroup.add(innerBoom);
+
+      const boomNose = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.64), materials.red);
+      boomNose.position.set(0.22, -0.02, 0);
+      regPart(boomNose, 6, null, 'Crane Head Pulley Nose (Plate 6)');
+      teleBoomGroup.add(boomNose);
+
+      // Dual Winch Cables & Twin Black Recovery Hooks (IMG_0059.jpg)
+      hookBlockGroup = new THREE.Group();
+      hookBlockGroup.position.set(0.28, -0.18, 0);
+      teleBoomGroup.add(hookBlockGroup);
+
+      hookCableGroup = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 8), materials.grey);
+      hookCableGroup.position.set(0, -0.5, 0);
+      hookBlockGroup.add(hookCableGroup);
+
+      const hookCradle = new THREE.Group();
+      hookCradle.name = 'hookCradle';
+      hookCradle.position.set(0, -0.55, 0);
+      hookBlockGroup.add(hookCradle);
+
+      [-0.18, 0.18].forEach(hz => {
+        const shank = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.07), materials.black);
+        shank.position.set(0, 0, hz);
+        regPart(shank, 12, null, 'Heavy Recovery Hook Shank (Plate 12)');
+        hookCradle.add(shank);
+
+        const curve = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.04, 10, 16, Math.PI * 1.35), materials.black);
+        curve.position.set(0.02, -0.14, hz);
+        curve.rotation.z = Math.PI * 0.85;
+        regPart(curve, 12, null, 'Heavy Recovery Hook Claw (Plate 12)');
+        hookCradle.add(curve);
+      });
+    }
+
+    // =========================================================================
+    // 6. 3D CREW OPERATOR CHARACTER & WAYPOINT / RECOVERY CARGO PODS
+    // =========================================================================
+    let crewSuitMat, crewHelmGroup;
+
+    function buildCrewCharacter() {
+      crewGroup = new THREE.Group();
+      truckRoot.add(crewGroup);
+
+      crewSuitMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.55 });
+
+      // Boots & Legs
+      [-0.11, 0.11].forEach(lz => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.16), crewSuitMat);
+        leg.position.set(0, 0.23, lz);
+        leg.castShadow = true;
+        crewGroup.add(leg);
+      });
+
+      // Torso + High-Vis Tactical Harness
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.44, 0.36), crewSuitMat);
+      torso.position.set(0, 0.66, 0);
+      torso.castShadow = true;
+      crewGroup.add(torso);
+
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.38), materials.yellow);
+      vest.position.set(0, 0.68, 0);
+      crewGroup.add(vest);
+
+      // Arms + Tactical Tablet
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.38, 0.13), crewSuitMat);
+      armL.position.set(0.08, 0.66, 0.25);
+      armL.rotation.z = -0.45;
+      crewGroup.add(armL);
+
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.38, 0.13), crewSuitMat);
+      armR.position.set(0.10, 0.68, -0.25);
+      armR.rotation.z = -0.65;
+      crewGroup.add(armR);
+
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.20, 0.04, 0.26),
+        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.5 })
+      );
+      pad.position.set(0.24, 0.62, 0);
+      pad.rotation.z = 0.35;
+      crewGroup.add(pad);
+
+      // Head & Switchable Headgear
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), skinMat);
+      head.position.set(0, 1.03, 0);
+      head.castShadow = true;
+      crewGroup.add(head);
+
+      crewHelmGroup = new THREE.Group();
+      crewHelmGroup.position.set(0, 1.08, 0);
+      crewGroup.add(crewHelmGroup);
+
+      updateCrewAppearance();
+    }
+
+    function updateCrewAppearance() {
+      if (!crewGroup) return;
+      crewGroup.visible = state.crewVisible;
+      crewGroup.scale.setScalar(state.crewScale);
+
+      // Update Headgear
+      while (crewHelmGroup.children.length) crewHelmGroup.remove(crewHelmGroup.children[0]);
+      if (state.crewHelm === 'hardhat') {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), materials.yellow);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.03, 16), materials.yellow);
+        crewHelmGroup.add(dome, brim);
+      } else if (state.crewHelm === 'visor') {
+        const helm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.32), materials.black);
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.10, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+        );
+        visor.position.set(0.14, -0.02, 0);
+        crewHelmGroup.add(helm, visor);
+      } else {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 16), materials.red);
+        const bill = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.22), materials.red);
+        bill.position.set(0.10, -0.04, 0);
+        crewHelmGroup.add(cap, bill);
+      }
+
+      // Station Pose relative to Truck
+      if (state.crewPose === 'spotter') {
+        crewGroup.position.set(1.4, 0, 2.05);
+        crewGroup.rotation.y = -0.6;
+      } else if (state.crewPose === 'driver') {
+        crewGroup.position.set(2.22, 0.92, 0.42);
+        crewGroup.rotation.y = 0;
+      } else {
+        crewGroup.position.set(-0.95, 1.05, 0.72);
+        crewGroup.rotation.y = Math.PI * 0.5;
+      }
+    }
+
+    function spawnCargoPod(x, z) {
+      const pod = new THREE.Group();
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.86, 0.62, 0.86),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.3 })
+      );
+      crate.position.y = 0.31;
+      crate.castShadow = true;
+      crate.receiveShadow = true;
+      pod.add(crate);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.12, 0.90), materials.yellow);
+      stripe.position.y = 0.42;
+      pod.add(stripe);
+
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 16), materials.red);
+      loop.position.y = 0.68;
+      pod.add(loop);
+
+      pod.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(pod);
+      cargoPods.push(pod);
+      return pod;
+    }
+
+    function resetFieldProps() {
+      state.hookedPod = null;
+      document.getElementById('hud-cargo-state').textContent = 'READY';
+      while (cargoPods.length) {
+        const p = cargoPods.pop();
+        if (p.parent) p.parent.remove(p);
+      }
+      spawnCargoPod(4.4, 2.6);
+      spawnCargoPod(-3.8, -3.4);
+    }
+
+    // =========================================================================
+    // 7. TERRAIN HEIGHTFIELD & TACTICAL / PRUSA GRID SYSTEM
+    // =========================================================================
+    function getTerrainHeight(x, z) {
+      if (state.terAmp <= 0.001) return 0;
+      const f = state.terFreq * 0.22;
+      // Smooth flat center pad near origin when low, natural hills further out
+      const h = (Math.sin(x * f) * Math.cos(z * f * 0.9) + 0.45 * Math.sin((x + z) * f * 1.7)) * state.terAmp;
+      return h;
+    }
+
+    function buildTerrainAndGrid() {
+      const geo = new THREE.PlaneGeometry(56, 56, 72, 72);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x131b29,
+        roughness: 0.88,
+        metalness: 0.12,
+        flatShading: true
+      });
+      terrainMesh = new THREE.Mesh(geo, mat);
+      terrainMesh.receiveShadow = true;
+      scene.add(terrainMesh);
+
+      // Prusa / Printables Print Bed Outer Accent Frame
+      const frameGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(28, 0.04, 28));
+      prusaBedBorder = new THREE.LineSegments(
+        frameGeo,
+        new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 })
+      );
+      prusaBedBorder.position.y = 0.02;
+      scene.add(prusaBedBorder);
+
+      // RTS Waypoint Beacon
+      waypointGroup = new THREE.Group();
+      const wpRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.52, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      wpRing.rotation.x = -Math.PI / 2;
+      const wpBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.8, 12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+      );
+      wpBeam.position.y = 0.9;
+      waypointGroup.add(wpRing, wpBeam);
+      waypointGroup.visible = false;
+      scene.add(waypointGroup);
+
+      rebuildGridHelper();
+      updateTerrainGeometry();
+    }
+
+    function updateTerrainGeometry() {
+      if (!terrainMesh) return;
+      const pos = terrainMesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        pos.setY(i, getTerrainHeight(vx, vz));
+      }
+      pos.needsUpdate = true;
+      terrainMesh.geometry.computeVertexNormals();
+
+      // Re-seat free cargo pods on sculpted terrain
+      cargoPods.forEach(p => {
+        if (p !== state.hookedPod) {
+          p.position.y = getTerrainHeight(p.position.x, p.position.z);
+        }
+      });
+    }
+
+    function rebuildGridHelper() {
+      if (gridHelper) scene.remove(gridHelper);
+      const c1 = state.gridStyle === 'rts' ? 0x38bdf8 : 0xf59e0b;
+      const c2 = state.gridStyle === 'rts' ? 0x1e293b : 0x332712;
+      gridHelper = new THREE.GridHelper(56, state.gridDiv, c1, c2);
+      gridHelper.position.y = 0.025;
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = 0.45;
+      gridHelper.visible = state.gridVisible;
+      scene.add(gridHelper);
+      if (prusaBedBorder) prusaBedBorder.visible = state.gridVisible && state.gridStyle !== 'rts';
+    }
+
+    // =========================================================================
+    // 8. KINEMATICS, ASSEMBLY STEPS, X-RAY GEARS & EXPLODED VIEW SOLVER
+    // =========================================================================
+    function applyKinematics() {
+      // 1. Turret Slew + PETG Click Detent Sound every 15 degrees
+      const turretRad = THREE.MathUtils.degToRad(state.turretDeg);
+      turretGroup.rotation.y = turretRad;
+      const detentBucket = Math.round(state.turretDeg / 15);
+      if (detentBucket !== state.lastClickDetent) {
+        state.lastClickDetent = detentBucket;
+        playSynth('click');
+      }
+
+      // 2. Swing Arm Tilt (-3° to 60°) + Dynamic Tilt Piston Articulation
+      const tiltRad = THREE.MathUtils.degToRad(state.tiltDeg);
+      boomPivotGroup.rotation.z = tiltRad;
+      const pistonTilt = -0.35 + tiltRad * 0.48;
+      const pistonLift = 0.65 + Math.sin(tiltRad) * 0.35;
+      if (tiltRodL && tiltRodR) {
+        tiltRodL.rotation.z = pistonTilt;
+        tiltRodR.rotation.z = pistonTilt;
+        tiltRodL.position.y = pistonLift;
+        tiltRodR.position.y = pistonLift;
+      }
+
+      // 3. Telescopic Inner Boom & Dual Winch Hook Cable Length
+      const teleOffset = (state.telePct / 100) * 1.95;
+      teleBoomGroup.position.x = 3.65 + teleOffset;
+
+      const cableLen = 0.32 + (state.winchPct / 100) * 2.25;
+      hookCableGroup.scale.y = cableLen;
+      hookCableGroup.position.y = -cableLen * 0.5;
+      const cradle = hookBlockGroup.getObjectByName('hookCradle');
+      if (cradle) cradle.position.y = -cableLen;
+
+      // 4. Synchronized Elevators + Meshing Internal Synchronizing Gears
+      const elevT = state.elevPct / 100;
+      const gearAngle = elevT * Math.PI * 3.2;
+      syncGears.forEach(g => {
+        g.mesh.rotation.y = gearAngle * g.dir + (g.dir === -1 ? Math.PI / 10 : 0);
+      });
+
+      elevators.forEach(el => {
+        // Swing outward laterally and extend inner stabilizer beam downward
+        const swingAng = elevT * 0.72 * el.zSide;
+        el.pivot.rotation.x = -swingAng;
+        el.slide.position.y = -0.78 - elevT * 0.42;
+        // Keep foot pad parallel to ground
+        el.foot.rotation.x = swingAng;
+      });
+
+      if (filamentPinMesh) filamentPinMesh.visible = state.filamentLocked;
+
+      // 5. Front Dual Axle with Rear Counter-Steering
+      const steerRad = THREE.MathUtils.degToRad(state.steerDeg);
+      axleHubs.forEach(h => {
+        h.pivot.rotation.y = steerRad * h.ratio;
+        h.pivot.scale.setScalar(state.wheelMorph);
+      });
+
+      // 6. Vehicle Ride Height Morph
+      chassisBodyGroup.position.y = state.rideLift + (state.wheelMorph - 1.0) * 0.44;
+    }
+
+    function applyAssemblyAndExplode() {
+      const expFactor = state.explodePct / 100;
+      explodeTargets.forEach(item => {
+        item.obj.position.copy(item.basePos).addScaledVector(item.offset, expFactor * 1.85);
+      });
+
+      // Re-apply dynamic ride lift after explode base offset
+      chassisBodyGroup.position.y = state.rideLift + (state.wheelMorph - 1.0) * 0.44;
+
+      // Filter visibility by Current Build Step AND 16-Plate Toggle
+      Object.keys(plateMeshes).forEach(pid => {
+        const plateNum = Number(pid);
+        const plateOn = state.plateVis[plateNum];
+        plateMeshes[plateNum].forEach(mesh => {
+          mesh.visible = plateOn && (mesh.userData.step <= state.buildStep);
+        });
+      });
+
+      // X-Ray Gear Inspection Mode: translucent yellow deck & white tower so internal black sync gears shine
+      ['yellow', 'white', 'red'].forEach(k => {
+        materials[k].transparent = state.xrayGears;
+        materials[k].opacity = state.xrayGears ? 0.26 : 1.0;
+      });
+    }
+
+    // =========================================================================
+    // 9. ORBIT CAMERA + MOBILE PINCH/DRAG + 3D PART INSPECTOR / RTS WAYPOINT
+    // =========================================================================
+    const camOrbit = {
+      theta: 0.72,
+      phi: 1.12,
+      radius: 9.2,
+      target: new THREE.Vector3(0.2, 1.1, 0),
+      isDragging: false,
+      isPanning: false,
+      downX: 0,
+      downY: 0,
+      prevX: 0,
+      prevY: 0,
+      pinchDist: 0
+    };
+
+    function updateCameraTransform() {
+      camOrbit.phi = THREE.MathUtils.clamp(camOrbit.phi, 0.18, Math.PI * 0.48);
+      camOrbit.radius = THREE.MathUtils.clamp(camOrbit.radius, 3.2, 28);
+      const sinPhi = Math.sin(camOrbit.phi);
+      camera.position.set(
+        camOrbit.target.x + camOrbit.radius * sinPhi * Math.sin(camOrbit.theta),
+        camOrbit.target.y + camOrbit.radius * Math.cos(camOrbit.phi),
+        camOrbit.target.z + camOrbit.radius * sinPhi * Math.cos(camOrbit.theta)
+      );
+      camera.lookAt(camOrbit.target);
+    }
+
+    function bindViewportInteractions() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('contextmenu', e => e.preventDefault());
+
+      dom.addEventListener('mousedown', e => {
+        camOrbit.isDragging = true;
+        camOrbit.isPanning = (e.button === 2 || e.shiftKey);
+        camOrbit.downX = camOrbit.prevX = e.clientX;
+        camOrbit.downY = camOrbit.prevY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (!camOrbit.isDragging) return;
+        const dx = e.clientX - camOrbit.prevX;
+        const dy = e.clientY - camOrbit.prevY;
+        camOrbit.prevX = e.clientX;
+        camOrbit.prevY = e.clientY;
+
+        if (camOrbit.isPanning) {
+          const panSpeed = camOrbit.radius * 0.0016;
+          camOrbit.target.x -= Math.cos(camOrbit.theta) * dx * panSpeed;
+          camOrbit.target.z += Math.sin(camOrbit.theta) * dx * panSpeed;
+          camOrbit.target.y += dy * panSpeed;
+        } else {
+          camOrbit.theta -= dx * 0.007;
+          camOrbit.phi -= dy * 0.007;
+        }
+        updateCameraTransform();
+      });
+
+      window.addEventListener('mouseup', e => {
+        if (!camOrbit.isDragging) return;
+        camOrbit.isDragging = false;
+        const moved = Math.hypot(e.clientX - camOrbit.downX, e.clientY - camOrbit.downY);
+        if (moved < 6 && e.button === 0) {
+          handleViewportTap(e.clientX, e.clientY);
+        }
+      });
+
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        camOrbit.radius += e.deltaY * 0.008;
+        updateCameraTransform();
+      }, { passive: false });
+
+      // Mobile Touch Orbit, Pinch-Zoom & Tap-to-Inspect/Move
+      dom.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          camOrbit.isDragging = true;
+          camOrbit.downX = camOrbit.prevX = e.touches[0].clientX;
+          camOrbit.downY = camOrbit.prevY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          camOrbit.isDragging = false;
+          camOrbit.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && camOrbit.isDragging) {
+          const dx = e.touches[0].clientX - camOrbit.prevX;
+          const dy = e.touches[0].clientY - camOrbit.prevY;
+          camOrbit.prevX = e.touches[0].clientX;
+          camOrbit.prevY = e.touches[0].clientY;
+          camOrbit.theta -= dx * 0.008;
+          camOrbit.phi -= dy * 0.008;
+          updateCameraTransform();
+        } else if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          camOrbit.radius -= (d - camOrbit.pinchDist) * 0.025;
+          camOrbit.pinchDist = d;
+          updateCameraTransform();
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchend', e => {
+        if (camOrbit.isDragging && e.changedTouches.length === 1) {
+          const t = e.changedTouches[0];
+          const moved = Math.hypot(t.clientX - camOrbit.downX, t.clientY - camOrbit.downY);
+          if (moved < 8) handleViewportTap(t.clientX, t.clientY);
+        }
+        camOrbit.isDragging = false;
+      });
+    }
+
+    function handleViewportTap(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      // 1. Check if tapping a 3D Truck Part to inspect its Printables Plate
+      const partHits = raycaster.intersectObjects(chassisBodyGroup.children, true);
+      const validPart = partHits.find(h => h.object.visible && h.object.userData.partLabel);
+      if (validPart) {
+        const obj = validPart.object;
+        showToast(`🔍 ${obj.userData.partLabel}`);
+        flashPlate(obj.userData.plateId);
+        playSynth('click');
+        return;
+      }
+
+      // 2. Otherwise check RTS Tap-to-Move on Terrain
+      if (state.tapToMove && terrainMesh) {
+        const groundHits = raycaster.intersectObject(terrainMesh);
+        if (groundHits.length > 0) {
+          if (state.elevPct > 15) {
+            showToast('⚠️ STOW OUTRIGGER ELEVATORS BEFORE DRIVING');
+            return;
+          }
+          const pt = groundHits[0].point;
+          state.waypoint = { x: pt.x, z: pt.z };
+          waypointGroup.position.set(pt.x, pt.y + 0.04, pt.z);
+          waypointGroup.visible = true;
+          showToast(`🎯 MOVING TO [${pt.x.toFixed(1)}, ${pt.z.toFixed(1)}]`);
+          playSynth('ping');
+        }
+      }
+    }
+
+    function flashPlate(plateId) {
+      const list = plateMeshes[plateId];
+      if (!list || !list.length) return;
+      list.forEach(m => {
+        if (m.material && m.material.emissive) {
+          const orig = m.material.emissive.getHex();
+          m.material.emissive.setHex(0xf59e0b);
+          setTimeout(() => m.material.emissive.setHex(orig), 380);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 10. UI WIRING, COLLAPSIBLE PANELS & PRESETS
+    // =========================================================================
+    window.toggleDrawer = function(id, btn) {
+      const body = document.getElementById(id);
+      if (!body) return;
+      body.classList.toggle('collapsed');
+      const arrow = btn.querySelector('span:last-child');
+      if (arrow) arrow.textContent = body.classList.contains('collapsed') ? '▸' : '▾';
+    };
+
+    window.setFaction = function(hex) {
+      state.factionColor = hex;
+      document.documentElement.style.setProperty('--nf-accent', hex);
+      if (factionRingMesh) factionRingMesh.material.color.set(hex);
+      showToast(`⚔️ FACTION ACCENT UPDATED`);
+    };
+
+    window.applyFilamentPreset = function(mode) {
+      const presets = {
+        printables: { y: '#f4b41a', r: '#d9381e', w: '#eceef2', g: '#7b8494', b: '#1e222a' },
+        frontier:   { y: '#d97706', r: '#0284c7', w: '#e2e8f0', g: '#475569', b: '#0f172a' },
+        military:   { y: '#65743a', r: '#3f4d28', w: '#cbd5e1', g: '#52525b', b: '#18181b' },
+        arctic:     { y: '#e2e8f0', r: '#0ea5e9', w: '#ffffff', g: '#94a3b8', b: '#1e293b' }
+      };
+      const p = presets[mode] || presets.printables;
+      const map = { yellow: p.y, red: p.r, white: p.w, grey: p.g, black: p.b };
+      Object.keys(map).forEach(k => {
+        materials[k].color.set(map[k]);
+        const inp = document.getElementById(`fil-${k}`);
+        if (inp) inp.value = map[k];
+      });
+      showToast(`🎨 FILAMENT PALETTE: ${mode.toUpperCase()}`);
+    };
+
+    window.setBiome = function(biome) {
+      state.biome = biome;
+      const cfg = {
+        printbed: { color: 0x131b29, amp: 0.0, freq: 1.0, grid: 'prusa' },
+        frontier: { color: 0x452715, amp: 0.95, freq: 0.9, grid: 'rts' },
+        quarry:   { color: 0x272e38, amp: 1.45, freq: 1.5, grid: 'rts' },
+        arctic:   { color: 0x8eaec4, amp: 0.65, freq: 0.8, grid: 'rts' }
+      }[biome];
+      terrainMesh.material.color.setHex(cfg.color);
+      state.terAmp = cfg.amp;
+      state.terFreq = cfg.freq;
+      state.gridStyle = cfg.grid;
+      document.getElementById('sld-ter-amp').value = cfg.amp;
+      document.getElementById('lbl-ter-amp').textContent = `${cfg.amp.toFixed(1)}m`;
+      document.getElementById('sld-ter-freq').value = cfg.freq;
+      document.getElementById('lbl-ter-freq').textContent = `${cfg.freq.toFixed(1)}x`;
+      document.getElementById('btn-grid-style').textContent = `STYLE: ${cfg.grid === 'rts' ? 'RTS TACTICAL' : 'PRUSA BED'}`;
+      updateTerrainGeometry();
+      rebuildGridHelper();
+      showToast(`🗺️ BIOME: ${biome.toUpperCase()}`);
+    };
+
+    window.applyCssPreset = function(mode) {
+      const root = document.documentElement.style;
+      const sets = {
+        studio:    { br: 100, ct: 103, st: 106, hu: 0,   crt: false, vig: true,  cad: false },
+        cinematic: { br: 96,  ct: 124, st: 125, hu: -6,  crt: false, vig: true,  cad: false },
+        blueprint: { br: 105, ct: 118, st: 65,  hu: 165, crt: true,  vig: true,  cad: true  },
+        nvg:       { br: 108, ct: 135, st: 150, hu: 88,  crt: true,  vig: true,  cad: true  }
+      }[mode];
+      root.setProperty('--fx-bright', `${sets.br}%`);
+      root.setProperty('--fx-contrast', `${sets.ct}%`);
+      root.setProperty('--fx-sat', `${sets.st}%`);
+      root.setProperty('--fx-hue', `${sets.hu}deg`);
+
+      document.getElementById('sld-fx-br').value = sets.br;
+      document.getElementById('lbl-fx-br').textContent = `${sets.br}%`;
+      document.getElementById('sld-fx-ct').value = sets.ct;
+      document.getElementById('lbl-fx-ct').textContent = `${sets.ct}%`;
+      document.getElementById('sld-fx-st').value = sets.st;
+      document.getElementById('lbl-fx-st').textContent = `${sets.st}%`;
+      document.getElementById('sld-fx-hu').value = sets.hu;
+      document.getElementById('lbl-fx-hu').textContent = `${sets.hu}°`;
+
+      document.getElementById('chk-scanlines').checked = sets.crt;
+      document.getElementById('chk-vignette').checked = sets.vig;
+      document.getElementById('chk-blueprint').checked = sets.cad;
+      document.getElementById('fx-scanlines').style.opacity = sets.crt ? '1' : '0';
+      document.getElementById('fx-vignette').style.opacity = sets.vig ? '0.42' : '0';
+      document.getElementById('fx-blueprint').style.opacity = sets.cad ? '1' : '0';
+      showToast(`✨ CSS WORKS: ${mode.toUpperCase()}`);
+    };
+
+    window.setLighting = function(mode) {
+      if (mode === 'day') {
+        scene.background.setHex(0x0b101b);
+        scene.fog.color.setHex(0x0b101b);
+        sunLight.color.setHex(0xfffbeb);
+        sunLight.intensity = 1.25;
+        ambientLight.intensity = 0.55;
+      } else if (mode === 'sunset') {
+        scene.background.setHex(0x1c1018);
+        scene.fog.color.setHex(0x1c1018);
+        sunLight.color.setHex(0xfb923c);
+        sunLight.intensity = 1.4;
+        ambientLight.intensity = 0.42;
+      } else {
+        scene.background.setHex(0x04070d);
+        scene.fog.color.setHex(0x04070d);
+        sunLight.color.setHex(0x38bdf8);
+        sunLight.intensity = 0.75;
+        ambientLight.intensity = 0.28;
+      }
+      showToast(`☀️ LIGHTING: ${mode.toUpperCase()}`);
+    };
+
+    function setBuildStep(step) {
+      state.buildStep = THREE.MathUtils.clamp(step, 1, 7);
+      document.getElementById('lbl-build-step').textContent = `STEP ${state.buildStep}/7`;
+      document.getElementById('txt-build-desc').textContent = BUILD_STEPS[state.buildStep - 1];
+
+      document.querySelectorAll('.step-pill').forEach((pill, i) => {
+        const active = (i + 1) <= state.buildStep;
+        pill.className = `step-pill py-1 rounded text-[10px] font-mono-tech font-bold border transition ${
+          (i + 1) === state.buildStep
+            ? 'bg-amber-500 text-slate-950 border-amber-300'
+            : active
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              : 'bg-slate-900 text-slate-500 border-slate-700'
+        }`;
+      });
+      applyAssemblyAndExplode();
+      playSynth('snap');
+    }
+
+    function initUIControls() {
+      // Master Top-Left Collapse / Expand Toggle
+      const bodyWrap = document.getElementById('ui-body-wrap');
+      const chevron = document.getElementById('ui-chevron');
+      document.getElementById('btn-toggle-ui').addEventListener('click', () => {
+        const hidden = bodyWrap.classList.toggle('hidden');
+        chevron.textContent = hidden ? '▸' : '▾';
+      });
+
+      // Header Utility Buttons
+      document.getElementById('btn-xray').addEventListener('click', e => {
+        state.xrayGears = !state.xrayGears;
+        e.currentTarget.classList.toggle('bg-amber-500/30', state.xrayGears);
+        e.currentTarget.classList.toggle('text-amber-300', state.xrayGears);
+        applyAssemblyAndExplode();
+        showToast(state.xrayGears ? '⚙️ X-RAY SYNCHRONIZING GEARS: ON' : '⚙️ X-RAY GEARS: OFF');
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', e => {
+        state.soundOn = !state.soundOn;
+        e.currentTarget.textContent = state.soundOn ? '🔊' : '🔇';
+      });
+
+      document.getElementById('btn-cam-reset').addEventListener('click', () => {
+        camOrbit.theta = 0.72;
+        camOrbit.phi = 1.12;
+        camOrbit.radius = 9.2;
+        camOrbit.target.set(state.truckPos.x, 1.1, state.truckPos.z);
+        updateCameraTransform();
+      });
+
+      // 5 Main Mode Tabs
+      document.querySelectorAll('.nf-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.nf-tab').forEach(b => {
+            b.classList.remove('active');
+            b.classList.add('text-slate-400');
+          });
+          btn.classList.add('active');
+          btn.classList.remove('text-slate-400');
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-pane').forEach(p => {
+            p.classList.toggle('hidden', p.id !== target);
+          });
+        });
+      });
+
+      // RTS Callsign & Rear Code Live 3D Decal Editors
+      document.getElementById('inp-brand').addEventListener('input', e => {
+        state.brandText = e.target.value || 'RIVANA';
+        document.getElementById('hdr-callsign').textContent = `${state.brandText.toUpperCase()} // ${state.codeText.toUpperCase()}`;
+        buildDecalTextures();
+      });
+      document.getElementById('inp-code').addEventListener('input', e => {
+        state.codeText = e.target.value || 'LT90';
+        document.getElementById('hdr-callsign').textContent = `${state.brandText.toUpperCase()} // ${state.codeText.toUpperCase()}`;
+        buildDecalTextures();
+      });
+
+      // RTS Orders & Grapple
+      document.getElementById('btn-tap-move').addEventListener('click', e => {
+        state.tapToMove = !state.tapToMove;
+        e.currentTarget.textContent = `🎯 TAP-MOVE: ${state.tapToMove ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('btn-dpad-toggle').addEventListener('click', () => {
+        document.getElementById('drive-pad').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-deploy-rig').addEventListener('click', () => {
+        if (state.filamentLocked) {
+          showToast('🔒 UNLOCK FRONT ELEVATOR PIN FIRST');
+          return;
+        }
+        state.showcaseActive = false;
+        state.waypoint = null;
+        waypointGroup.visible = false;
+        animateToPose({ elevPct: 100, tiltDeg: 38, telePct: 45, winchPct: 52 });
+        showToast('⚡ DEPLOYING SYNCHRONIZED OUTRIGGERS & BOOM');
+      });
+
+      document.getElementById('btn-stow-rig').addEventListener('click', () => {
+        if (state.filamentLocked) {
+          showToast('🔒 UNLOCK FRONT ELEVATOR PIN FIRST');
+          return;
+        }
+        state.showcaseActive = false;
+        animateToPose({ elevPct: 0, tiltDeg: 2, turretDeg: 0, telePct: 0, winchPct: 15, steerDeg: 0 });
+        showToast('📦 STOWING RIG FOR ROAD MARCH');
+      });
+
+      document.getElementById('btn-grapple').addEventListener('click', toggleCargoGrapple);
+
+      // Kinematic Sliders
+      const bindSlider = (id, lblId, key, fmt, guardFn) => {
+        const sld = document.getElementById(id);
+        const lbl = document.getElementById(lblId);
+        sld.addEventListener('input', e => {
+          const val = parseFloat(e.target.value);
+          if (guardFn && !guardFn(val, sld)) return;
+          state.showcaseActive = false;
+          state[key] = val;
+          lbl.textContent = fmt(val);
+          applyKinematics();
+        });
+      };
+
+      bindSlider('sld-tilt',   'lbl-tilt',   'tiltDeg',   v => `${v.toFixed(1)}°`);
+      bindSlider('sld-turret', 'lbl-turret', 'turretDeg', v => `${Math.round(v)}°`);
+      bindSlider('sld-tele',   'lbl-tele',   'telePct',   v => `${Math.round(v)}%`);
+      bindSlider('sld-winch',  'lbl-winch',  'winchPct',  v => `${Math.round(v)}%`);
+      bindSlider('sld-steer',  'lbl-steer',  'steerDeg',  v => `${Math.round(v)}°`);
+      bindSlider('sld-elev',   'lbl-elev',   'elevPct',   v => `${Math.round(v)}%`, (v, sld) => {
+        if (state.filamentLocked) {
+          sld.value = state.elevPct;
+          showToast('🔒 FRONT ELEVATOR LOCKED BY FILAMENT PIN');
+          return false;
+        }
+        return true;
+      });
+
+      // Front Elevator Filament Lock Pin Button (00:25 in Printables video)
+      document.getElementById('btn-filament-pin').addEventListener('click', e => {
+        state.filamentLocked = !state.filamentLocked;
+        e.currentTarget.textContent = state.filamentLocked ? '🔒 PIN LOCKED' : '🔓 PIN FREE';
+        e.currentTarget.className = `text-[9px] font-mono-tech px-1.5 py-0.5 rounded border ${
+          state.filamentLocked
+            ? 'bg-red-500/25 text-red-300 border-red-400/50'
+            : 'bg-slate-800 text-emerald-300 border-emerald-500/40'
+        }`;
+        applyKinematics();
+        playSynth('click');
+        showToast(state.filamentLocked ? '🔒 FILAMENT PIECE INSERTED IN FRONT ELEVATOR' : '🔓 FILAMENT LOCK PIN REMOVED');
+      });
+
+      // Showcase All Movements
+      document.getElementById('btn-showcase').addEventListener('click', e => {
+        state.filamentLocked = false;
+        document.getElementById('btn-filament-pin').textContent = '🔓 PIN FREE';
+        state.showcaseActive = !state.showcaseActive;
+        e.currentTarget.textContent = state.showcaseActive ? '⏹ STOP MOVEMENTS DEMO' : '▶ AUTO-DEMO ALL PRINTABLES MOVEMENTS';
+      });
+
+      // Build Tab: 7 Step Pills + Auto Build + Exploded View + 16 Plates List
+      const pillsWrap = document.getElementById('build-pills');
+      for (let i = 1; i <= 7; i++) {
+        const b = document.createElement('button');
+        b.textContent = i;
+        b.addEventListener('click', () => { state.autoBuilding = false; setBuildStep(i); });
+        pillsWrap.appendChild(b);
+      }
+      setBuildStep(7);
+
+      document.getElementById('btn-step-prev').addEventListener('click', () => {
+        state.autoBuilding = false;
+        setBuildStep(state.buildStep - 1);
+      });
+      document.getElementById('btn-step-next').addEventListener('click', () => {
+        state.autoBuilding = false;
+        setBuildStep(state.buildStep + 1);
+      });
+      document.getElementById('btn-step-auto').addEventListener('click', () => {
+        state.autoBuilding = !state.autoBuilding;
+        if (state.autoBuilding) {
+          setBuildStep(1);
+          state.autoBuildTimer = 0;
+        }
+      });
+
+      document.getElementById('sld-explode').addEventListener('input', e => {
+        state.explodePct = parseFloat(e.target.value);
+        document.getElementById('lbl-explode').textContent = `${Math.round(state.explodePct)}%`;
+        applyAssemblyAndExplode();
+      });
+
+      // Populate 16 Printables Plates Directory
+      const platesWrap = document.getElementById('plates-list');
+      const dotColors = { yellow: 'bg-amber-400', red: 'bg-red-500', white: 'bg-slate-100', grey: 'bg-slate-400', black: 'bg-slate-700' };
+      PRINT_PLATES.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between px-2 py-1 rounded bg-slate-950/75 border border-slate-800 hover:border-amber-500/40 text-[10px]';
+        row.innerHTML = `
+          <button class="flex items-center gap-1.5 text-left flex-1 truncate" data-flash="${p.id}">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColors[p.colorKey]} border border-white/30"></span>
+            <span class="font-mono-tech font-semibold text-slate-200">${p.name}</span>
+            <span class="text-slate-500 truncate hidden sm:inline">&bull; ${p.desc}</span>
+          </button>
+          <button class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono-tech ml-1" data-vis="${p.id}">👁</button>
+        `;
+        row.querySelector(`[data-flash="${p.id}"]`).addEventListener('click', () => {
+          flashPlate(p.id);
+          showToast(`📦 ${p.name}: ${p.desc}`);
+        });
+        row.querySelector(`[data-vis="${p.id}"]`).addEventListener('click', ev => {
+          state.plateVis[p.id] = !state.plateVis[p.id];
+          ev.currentTarget.style.opacity = state.plateVis[p.id] ? '1' : '0.35';
+          applyAssemblyAndExplode();
+        });
+        platesWrap.appendChild(row);
+      });
+
+      document.getElementById('btn-show-all-plates').addEventListener('click', () => {
+        PRINT_PLATES.forEach(p => state.plateVis[p.id] = true);
+        platesWrap.querySelectorAll('[data-vis]').forEach(b => b.style.opacity = '1');
+        setBuildStep(7);
+      });
+
+      // Character & Vehicle Morph Controls
+      document.getElementById('chk-crew-vis').addEventListener('change', e => {
+        state.crewVisible = e.target.checked;
+        updateCrewAppearance();
+      });
+      document.getElementById('sel-crew-pose').addEventListener('change', e => {
+        state.crewPose = e.target.value;
+        updateCrewAppearance();
+      });
+      document.getElementById('sel-crew-helm').addEventListener('change', e => {
+        state.crewHelm = e.target.value;
+        updateCrewAppearance();
+      });
+      document.getElementById('sld-crew-scale').addEventListener('input', e => {
+        state.crewScale = parseFloat(e.target.value);
+        document.getElementById('lbl-crew-scale').textContent = `${state.crewScale.toFixed(2)}x`;
+        updateCrewAppearance();
+      });
+      document.getElementById('clr-crew-suit').addEventListener('input', e => {
+        if (crewSuitMat) crewSuitMat.color.set(e.target.value);
+      });
+
+      ['yellow', 'red', 'white', 'grey', 'black'].forEach(k => {
+        document.getElementById(`fil-${k}`).addEventListener('input', e => {
+          materials[k].color.set(e.target.value);
+        });
+      });
+
+      document.getElementById('sld-morph-wheel').addEventListener('input', e => {
+        state.wheelMorph = parseFloat(e.target.value);
+        document.getElementById('lbl-morph-wheel').textContent = `${state.wheelMorph.toFixed(2)}x`;
+        applyKinematics();
+      });
+      document.getElementById('sld-morph-lift').addEventListener('input', e => {
+        state.rideLift = parseFloat(e.target.value);
+        document.getElementById('lbl-morph-lift').textContent = state.rideLift.toFixed(2);
+        applyKinematics();
+      });
+
+      // World / Terrain / Grid Controls
+      document.getElementById('sld-ter-amp').addEventListener('input', e => {
+        state.terAmp = parseFloat(e.target.value);
+        document.getElementById('lbl-ter-amp').textContent = `${state.terAmp.toFixed(2)}m`;
+        updateTerrainGeometry();
+      });
+      document.getElementById('sld-ter-freq').addEventListener('input', e => {
+        state.terFreq = parseFloat(e.target.value);
+        document.getElementById('lbl-ter-freq').textContent = `${state.terFreq.toFixed(1)}x`;
+        updateTerrainGeometry();
+      });
+      document.getElementById('btn-grid-toggle').addEventListener('click', e => {
+        state.gridVisible = !state.gridVisible;
+        e.currentTarget.textContent = `# GRID: ${state.gridVisible ? 'ON' : 'OFF'}`;
+        rebuildGridHelper();
+      });
+      document.getElementById('btn-grid-style').addEventListener('click', e => {
+        state.gridStyle = state.gridStyle === 'rts' ? 'prusa' : 'rts';
+        e.currentTarget.textContent = `STYLE: ${state.gridStyle === 'rts' ? 'RTS TACTICAL' : 'PRUSA BED'}`;
+        rebuildGridHelper();
+      });
+      document.getElementById('sld-grid-div').addEventListener('input', e => {
+        state.gridDiv = parseInt(e.target.value, 10);
+        document.getElementById('lbl-grid-div').textContent = state.gridDiv;
+        rebuildGridHelper();
+      });
+      document.getElementById('btn-spawn-pod').addEventListener('click', () => {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 3.5 + Math.random() * 4;
+        spawnCargoPod(state.truckPos.x + Math.cos(angle) * dist, state.truckPos.z + Math.sin(angle) * dist);
+        showToast('📦 RECOVERY CARGO POD DEPLOYED');
+      });
+      document.getElementById('btn-clear-pods').addEventListener('click', resetFieldProps);
+
+      // CSS Works Live Controls
+      const rootStyle = document.documentElement.style;
+      document.getElementById('sld-fx-br').addEventListener('input', e => {
+        rootStyle.setProperty('--fx-bright', `${e.target.value}%`);
+        document.getElementById('lbl-fx-br').textContent = `${e.target.value}%`;
+      });
+      document.getElementById('sld-fx-ct').addEventListener('input', e => {
+        rootStyle.setProperty('--fx-contrast', `${e.target.value}%`);
+        document.getElementById('lbl-fx-ct').textContent = `${e.target.value}%`;
+      });
+      document.getElementById('sld-fx-st').addEventListener('input', e => {
+        rootStyle.setProperty('--fx-sat', `${e.target.value}%`);
+        document.getElementById('lbl-fx-st').textContent = `${e.target.value}%`;
+      });
+      document.getElementById('sld-fx-hu').addEventListener('input', e => {
+        rootStyle.setProperty('--fx-hue', `${e.target.value}deg`);
+        document.getElementById('lbl-fx-hu').textContent = `${e.target.value}°`;
+      });
+      document.getElementById('chk-scanlines').addEventListener('change', e => {
+        document.getElementById('fx-scanlines').style.opacity = e.target.checked ? '1' : '0';
+      });
+      document.getElementById('chk-vignette').addEventListener('change', e => {
+        document.getElementById('fx-vignette').style.opacity = e.target.checked ? '0.42' : '0';
+      });
+      document.getElementById('chk-blueprint').addEventListener('change', e => {
+        document.getElementById('fx-blueprint').style.opacity = e.target.checked ? '1' : '0';
+      });
+      document.getElementById('sld-ui-blur').addEventListener('input', e => {
+        rootStyle.setProperty('--ui-blur', `${e.target.value}px`);
+        document.getElementById('lbl-ui-blur').textContent = `${e.target.value}px`;
+      });
+      document.getElementById('btn-css-reset').addEventListener('click', () => window.applyCssPreset('studio'));
+
+      // Touch Drive D-Pad & Keyboard WASD / Arrow Keys
+      document.querySelectorAll('.drive-btn').forEach(btn => {
+        const dir = btn.getAttribute('data-drive');
+        const setFlag = val => {
+          if (dir === 'brake') {
+            state.driveInput.fwd = state.driveInput.rev = false;
+            state.waypoint = null;
+            waypointGroup.visible = false;
+          } else {
+            state.driveInput[dir] = val;
+            if (val) { state.waypoint = null; waypointGroup.visible = false; }
+          }
+        };
+        btn.addEventListener('mousedown', () => setFlag(true));
+        btn.addEventListener('mouseup', () => setFlag(false));
+        btn.addEventListener('mouseleave', () => setFlag(false));
+        btn.addEventListener('touchstart', e => { e.preventDefault(); setFlag(true); });
+        btn.addEventListener('touchend', () => setFlag(false));
+      });
+
+      window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.key === 'ArrowUp' || e.key === 'w') state.driveInput.fwd = true;
+        if (e.key === 'ArrowDown' || e.key === 's') state.driveInput.rev = true;
+        if (e.key === 'ArrowLeft' || e.key === 'a') state.driveInput.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd') state.driveInput.right = true;
+      });
+      window.addEventListener('keyup', e => {
+        if (e.key === 'ArrowUp' || e.key === 'w') state.driveInput.fwd = false;
+        if (e.key === 'ArrowDown' || e.key === 's') state.driveInput.rev = false;
+        if (e.key === 'ArrowLeft' || e.key === 'a') state.driveInput.left = false;
+        if (e.key === 'ArrowRight' || e.key === 'd') state.driveInput.right = false;
+      });
+    }
+
+    // Smooth Pose Tweening & Cargo Hook Grapple Logic
+    let poseTarget = null;
+    function animateToPose(target) {
+      poseTarget = target;
+    }
+
+    function syncSlidersFromState() {
+      const pairs = [
+        ['sld-tilt', 'lbl-tilt', state.tiltDeg, `${state.tiltDeg.toFixed(1)}°`],
+        ['sld-turret', 'lbl-turret', state.turretDeg, `${Math.round(state.turretDeg)}°`],
+        ['sld-tele', 'lbl-tele', state.telePct, `${Math.round(state.telePct)}%`],
+        ['sld-winch', 'lbl-winch', state.winchPct, `${Math.round(state.winchPct)}%`],
+        ['sld-elev', 'lbl-elev', state.elevPct, `${Math.round(state.elevPct)}%`],
+        ['sld-steer', 'lbl-steer', state.steerDeg, `${Math.round(state.steerDeg)}°`]
+      ];
+      pairs.forEach(([s, l, val, txt]) => {
+        document.getElementById(s).value = val;
+        document.getElementById(l).textContent = txt;
+      });
+    }
+
+    function toggleCargoGrapple() {
+      const cradle = hookBlockGroup.getObjectByName('hookCradle');
+      if (!cradle) return;
+      const hookWorld = new THREE.Vector3();
+      cradle.getWorldPosition(hookWorld);
+
+      if (state.hookedPod) {
+        // Release Cargo Pod onto Terrain
+        const pod = state.hookedPod;
+        scene.attach(pod);
+        pod.rotation.set(0, pod.rotation.y, 0);
+        pod.position.y = getTerrainHeight(pod.position.x, pod.position.z);
+        state.hookedPod = null;
+        document.getElementById('hud-cargo-state').textContent = 'READY';
+        showToast('📦 CARGO POD RELEASED ON TERRAIN');
+        playSynth('snap');
+        return;
+      }
+
+      // Find closest pod within crane reach (or snap nearest if within 2.4m)
+      let nearest = null, bestDist = 2.6;
+      cargoPods.forEach(p => {
+        const d = p.position.distanceTo(hookWorld);
+        if (d < bestDist) { bestDist = d; nearest = p; }
+      });
+
+      if (nearest) {
+        state.hookedPod = nearest;
+        cradle.attach(nearest);
+        nearest.position.set(0, -0.82, 0);
+        nearest.rotation.set(0, 0, 0);
+        document.getElementById('hud-cargo-state').textContent = 'LOCKED';
+        showToast('🪝 CARGO POD HOOKED — SLEW OR WINCH TO LIFT!');
+        playSynth('ping');
+      } else {
+        showToast('🪝 SLEW/EXTEND CRANE HOOK CLOSER TO A CARGO POD');
+      }
+    }
+
+    // =========================================================================
+    // 11. MAIN SIMULATION & RENDERING LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function updateSimulation(dt) {
+      // 1. Auto-Build Step Sequencer
+      if (state.autoBuilding) {
+        state.autoBuildTimer += dt;
+        if (state.autoBuildTimer > 1.05) {
+          state.autoBuildTimer = 0;
+          if (state.buildStep < 7) {
+            setBuildStep(state.buildStep + 1);
+          } else {
+            state.autoBuilding = false;
+          }
+        }
+      }
+
+      // 2. Smooth Pose Tween
+      if (poseTarget) {
+        let done = true;
+        Object.keys(poseTarget).forEach(k => {
+          const diff = poseTarget[k] - state[k];
+          if (Math.abs(diff) > 0.25) {
+            state[k] += diff * Math.min(1, dt * 4.2);
+            done = false;
+          } else {
+            state[k] = poseTarget[k];
+          }
+        });
+        syncSlidersFromState();
+        applyKinematics();
+        if (done) poseTarget = null;
+      }
+
+      // 3. Auto-Showcase All Printables Mechanical Movements
+      if (state.showcaseActive) {
+        state.showcaseTime += dt;
+        const t = state.showcaseTime;
+        state.elevPct   = 50 + Math.sin(t * 1.1) * 50;
+        state.tiltDeg   = 26 + Math.sin(t * 0.85) * 28;
+        state.turretDeg = Math.sin(t * 0.55) * 110;
+        state.telePct   = 45 + Math.sin(t * 1.3) * 45;
+        state.steerDeg  = Math.sin(t * 1.6) * 26;
+        syncSlidersFromState();
+        applyKinematics();
+      }
+
+      // 4. RTS Waypoint Navigation & Manual 8x8 Counter-Steer Driving
+      const maxSpd = (parseFloat(document.getElementById('inp-stat-spd').value) || 9) * 0.45;
+      let moveVel = 0;
+
+      if (state.waypoint && state.elevPct <= 15) {
+        const dx = state.waypoint.x - state.truckPos.x;
+        const dz = state.waypoint.z - state.truckPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          state.waypoint = null;
+          waypointGroup.visible = false;
+          state.steerDeg *= 0.8;
+          syncSlidersFromState();
+          applyKinematics();
+        } else {
+          // Truck forward axis is +X, so world heading angle = atan2(-dz, dx)
+          const desiredHeading = Math.atan2(-dz, dx);
+          let angDiff = desiredHeading - state.truckPos.heading;
+          while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+          while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+
+          state.steerDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(angDiff) * 0.85, -28, 28);
+          state.truckPos.heading += THREE.MathUtils.clamp(angDiff, -dt * 2.1, dt * 2.1);
+          moveVel = Math.min(maxSpd, dist * 1.8);
+          syncSlidersFromState();
+          applyKinematics();
+        }
+        waypointGroup.rotation.y += dt * 2.5;
+      } else {
+        if (state.driveInput.left)  state.steerDeg = Math.min(30, state.steerDeg + dt * 55);
+        if (state.driveInput.right) state.steerDeg = Math.max(-30, state.steerDeg - dt * 55);
+        if (state.driveInput.fwd) moveVel = maxSpd;
+        if (state.driveInput.rev) moveVel = -maxSpd * 0.7;
+        if (state.driveInput.left || state.driveInput.right) {
+          syncSlidersFromState();
+          applyKinematics();
+        }
+        if (Math.abs(moveVel) > 0.01) {
+          state.truckPos.heading += THREE.MathUtils.degToRad(state.steerDeg) * (moveVel * 0.28) * dt;
+        }
+      }
+
+      if (Math.abs(moveVel) > 0.001 && state.elevPct <= 15) {
+        state.truckPos.x = THREE.MathUtils.clamp(
+          state.truckPos.x + Math.cos(state.truckPos.heading) * moveVel * dt, -24, 24
+        );
+        state.truckPos.z = THREE.MathUtils.clamp(
+          state.truckPos.z - Math.sin(state.truckPos.heading) * moveVel * dt, -24, 24
+        );
+        state.truckPos.wheelSpin -= (moveVel * dt) / 0.46;
+        rollingWheels.forEach(w => { w.rotation.z = state.truckPos.wheelSpin; });
+      }
+
+      // 5. Conform Truck Height & Pitch/Roll to Sculpted 3D Terrain
+      const tx = state.truckPos.x;
+      const tz = state.truckPos.z;
+      const hCenter = getTerrainHeight(tx, tz);
+      const fwdX = Math.cos(state.truckPos.heading) * 1.8;
+      const fwdZ = -Math.sin(state.truckPos.heading) * 1.8;
+      const hFront = getTerrainHeight(tx + fwdX, tz + fwdZ);
+      const hRear  = getTerrainHeight(tx - fwdX, tz - fwdZ);
+
+      truckRoot.position.set(tx, hCenter, tz);
+      truckRoot.rotation.set(0, state.truckPos.heading, Math.atan2(hFront - hRear, 3.6));
+
+      // Subtle pulse on RTS Faction Ring
+      if (factionRingMesh) {
+        factionRingMesh.material.opacity = 0.55 + Math.sin(clock.elapsedTime * 3.0) * 0.18;
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updateSimulation(dt);
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 12. INITIALIZATION ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      const stage = document.getElementById('webgl-stage');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b101b);
+      scene.fog = new THREE.FogExp2(0x0b101b, 0.018);
+
+      camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 140);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      stage.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+      pointerNDC = new THREE.Vector2();
+
+      // Studio + Tactical Frontier Lighting
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+      scene.add(ambientLight);
+
+      hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.45);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+      sunLight.position.set(11, 18, 12);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 50;
+      const d = 14;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      fillLight = new THREE.DirectionalLight(0x38bdf8, 0.38);
+      fillLight.position.set(-10, 8, -10);
+      scene.add(fillLight);
+
+      // Construct Materials, Terrain/Grid, MMRS Crane Truck, Crew & Recovery Pods
+      initMaterials();
+      buildTerrainAndGrid();
+      buildMMRSTruck();
+      buildCrewCharacter();
+      resetFieldProps();
+
+      // Initial Pose & UI Binding
+      applyKinematics();
+      initUIControls();
+      bindViewportInteractions();
+      updateCameraTransform();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Start WebGL Animation Loop
+      animate();
+    };
+  </script>
+</body>
+</html>

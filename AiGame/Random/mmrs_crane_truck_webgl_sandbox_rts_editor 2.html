@@ -1,0 +1,3111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MMRS Heavy Recovery Truck + Front Cabin 8-Digit 7-Segment LED Sign TV Sandbox</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --fx-bright: 100%;
+      --fx-contrast: 104%;
+      --fx-sat: 108%;
+      --fx-hue: 0deg;
+      --fx-invert: 0%;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #060911;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #f1f5f9;
+    }
+    .font-tactical { font-family: 'Chakra Petch', sans-serif; letter-spacing: 0.03em; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* WebGL Stage with CSS Works Live Filter Pipeline */
+    #webgl-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      filter: brightness(var(--fx-bright)) contrast(var(--fx-contrast)) saturate(var(--fx-sat)) hue-rotate(var(--fx-hue)) invert(var(--fx-invert));
+      transition: filter 0.12s ease-out;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* CSS Works Overlays */
+    #fx-scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.26) 3px,
+        rgba(0, 0, 0, 0.26) 4px
+      );
+      transition: opacity 0.2s ease;
+    }
+    #fx-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      opacity: 0.38;
+      background: radial-gradient(circle at center, transparent 52%, rgba(2, 5, 12, 0.82) 100%);
+      transition: opacity 0.2s ease;
+    }
+
+    /* Frosted Dark Glass HUD */
+    .glass-hud {
+      background: rgba(12, 17, 28, 0.85);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    /* Custom Range Sliders */
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      height: 20px;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 15px;
+      width: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      margin-top: -5px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+    }
+    input[type=range].amber-thumb::-webkit-slider-thumb {
+      background: #f59e0b;
+      border-color: #fef3c7;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.32); border-radius: 4px; }
+
+    textarea, input[type=text] { user-select: text; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Stage -->
+  <div id="webgl-stage"></div>
+
+  <!-- CSS Works Visual Overlays -->
+  <div id="fx-scanlines"></div>
+  <div id="fx-vignette"></div>
+
+  <!-- ===================================================================== -->
+  <!-- COLLAPSIBLE MOBILE-FRIENDLY TOP-LEFT FLOATING SANDBOX HUD             -->
+  <!-- ===================================================================== -->
+  <aside id="hud-wrapper" class="fixed top-3 left-3 z-30 w-[calc(100vw-24px)] max-w-[380px] transition-all duration-300">
+    <!-- Top Collapsible Header Pill -->
+    <div id="hud-toggle-bar" class="glass-hud rounded-2xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer active:scale-[0.99] transition">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_9px_#ff2a4b] shrink-0"></span>
+        <div class="truncate">
+          <div class="text-xs font-bold tracking-wider uppercase text-slate-100 font-tactical truncate">MMRS + 8-DIGIT SIGN TV</div>
+          <div id="hdr-sub" class="text-[10px] text-slate-400 truncate">Printables #753654 • Cabin 7-Seg Mux</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span id="hz-badge" class="mono text-[10px] px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30">240 Hz</span>
+        <svg id="chevron-icon" class="w-4 h-4 text-slate-300 transition-transform duration-300 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- Expanded Scrollable Control Body -->
+    <div id="hud-body" class="glass-hud rounded-2xl mt-2 p-3 max-h-[80vh] overflow-y-auto custom-scroll space-y-3">
+
+      <!-- Quick Camera Presets Bar -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button id="btn-cam-tv" class="py-1.5 px-2 rounded-xl text-[10px] font-bold font-tactical bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 transition">
+          📺 FOCUS SIGN TV
+        </button>
+        <button id="btn-cam-truck" class="py-1.5 px-2 rounded-xl text-[10px] font-bold font-tactical bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">
+          🚛 TRUCK ORBIT
+        </button>
+        <button id="btn-cam-gears" class="py-1.5 px-2 rounded-xl text-[10px] font-bold font-tactical bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 transition">
+          ⚙️ GEARS X-RAY
+        </button>
+      </div>
+
+      <!-- 5 Primary Workspace Tabs -->
+      <nav class="grid grid-cols-5 gap-1 bg-slate-950/70 p-1 rounded-xl border border-white/10">
+        <button data-tab="sign" class="main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical bg-sky-500/25 text-sky-300 border border-sky-400/40 leading-tight transition">
+          📺<br/>SIGN TV
+        </button>
+        <button data-tab="crane" class="main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical text-slate-400 hover:text-slate-200 leading-tight transition">
+          🏗️<br/>CRANE
+        </button>
+        <button data-tab="rts" class="main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical text-slate-400 hover:text-slate-200 leading-tight transition">
+          ⚔️<br/>RTS OPS
+        </button>
+        <button data-tab="crew" class="main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical text-slate-400 hover:text-slate-200 leading-tight transition">
+          🧑‍🔧<br/>CREW/RIG
+        </button>
+        <button data-tab="world" class="main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical text-slate-400 hover:text-slate-200 leading-tight transition">
+          🌍<br/>WORLD/FX
+        </button>
+      </nav>
+
+      <!-- ================================================================= -->
+      <!-- TAB 1: FRONT CABIN LED SIGN TV (8-DIGIT 7-SEG + GLSL + FIRMWARE)  -->
+      <!-- ================================================================= -->
+      <section id="pane-sign" class="tab-pane space-y-3">
+        <!-- Mount Position, Tilt & Scale on Front Cabin -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Cabin Sign TV Mount</span>
+            <select id="sel-tv-mount" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-slate-100 focus:outline-none">
+              <option value="brow" selected>Cabin Brow Visor</option>
+              <option value="roof">Roof Top Billboard</option>
+              <option value="bumper">Front Bumper Sign</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-300">
+                <span>TV Tilt Angle</span>
+                <span id="lbl-tv-tilt" class="mono text-amber-300">12°</span>
+              </div>
+              <input id="sld-tv-tilt" type="range" min="-25" max="45" value="12" class="amber-thumb">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-300">
+                <span>TV Size Scale</span>
+                <span id="lbl-tv-scale" class="mono text-sky-300">1.00x</span>
+              </div>
+              <input id="sld-tv-scale" type="range" min="0.70" max="1.60" step="0.05" value="1.00">
+            </div>
+          </div>
+        </div>
+
+        <!-- Sign TV Display Mode Presets -->
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sign TV Display Mode</div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-tvmode="timer" class="tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-sky-500/25 text-sky-200 border border-sky-400/50">TIMER</button>
+            <button data-tvmode="telemetry" class="tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/80 text-slate-300 border border-white/10">CRANE</button>
+            <button data-tvmode="marquee" class="tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/80 text-slate-300 border border-white/10">SIGN TXT</button>
+            <button data-tvmode="custom" class="tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/80 text-slate-300 border border-white/10">MCU JS</button>
+          </div>
+          <!-- Marquee Text Input (Shown when SIGN TXT active, or usable anytime) -->
+          <div id="marquee-box" class="hidden mt-2 flex items-center gap-1.5">
+            <input id="inp-marquee" type="text" maxlength="24" value="RIVANA-LT90-OPS " class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs mono text-amber-300 focus:outline-none focus:border-sky-400" placeholder="Sign Text..." />
+            <label class="flex items-center gap-1 text-[10px] text-slate-300">
+              <input id="chk-marquee-scroll" type="checkbox" checked class="accent-sky-400" /> Scroll
+            </label>
+          </div>
+        </div>
+
+        <!-- Sub-Tabs matching 8-Digit 7-Seg Mux Board Reference -->
+        <div class="grid grid-cols-3 gap-1 bg-slate-950/70 p-1 rounded-xl border border-white/10">
+          <button data-subtab="sub-shader" class="sub-tab py-1 text-[10px] font-semibold rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30">SHADER FX</button>
+          <button data-subtab="sub-mux" class="sub-tab py-1 text-[10px] font-semibold rounded-lg text-slate-400 hover:text-slate-200">MUX & HZ</button>
+          <button data-subtab="sub-mcu" class="sub-tab py-1 text-[10px] font-semibold rounded-lg text-slate-400 hover:text-slate-200">ARDUINO/JS</button>
+        </div>
+
+        <!-- SUB-TAB A: GLSL SHADER FX & PHOSPHOR -->
+        <div id="sub-shader" class="space-y-2.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-mat="0" class="mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 border border-sky-400/50 text-white">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span> Subsurface
+            </button>
+            <button data-mat="1" class="mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300">
+              <span class="w-2 h-2 rounded-full bg-cyan-200"></span> Glass
+            </button>
+            <button data-mat="2" class="mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300">
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span> Water
+            </button>
+            <button data-mat="3" class="mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300">
+              <span class="w-2 h-2 rounded-full bg-orange-400"></span> Neon Flame
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-200">Wireframe Trace Overlay</span>
+            <input type="checkbox" id="chk-tv-wire" checked class="w-4 h-4 accent-sky-400 cursor-pointer">
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-amber-300 font-medium">Chip X-Ray & Pin IDs (74HC595/ULN2803)</span>
+            <input type="checkbox" id="chk-tv-xray" checked class="w-4 h-4 accent-amber-500 cursor-pointer">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Flame Materialize</span>
+              <span id="lbl-tv-mat" class="mono text-sky-400 font-semibold">100%</span>
+            </div>
+            <input type="range" id="sld-tv-mat" min="0" max="100" value="100">
+          </div>
+
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">7-Segment LED Phosphor</div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button data-led="#ff2a4b" class="led-btn py-1.5 rounded-lg text-[10px] font-bold bg-rose-500/25 border border-rose-400 text-rose-200">RED</button>
+              <button data-led="#00f2ff" class="led-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/70 border border-white/10 text-cyan-300">CYAN</button>
+              <button data-led="#22ff7a" class="led-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/70 border border-white/10 text-emerald-300">GREEN</button>
+              <button data-led="#ffaa00" class="led-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/70 border border-white/10 text-amber-300">AMBER</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB B: TIME-DIVISION MULTIPLEXING & HZ -->
+        <div id="sub-mux" class="hidden space-y-2.5">
+          <div class="p-2 rounded-xl bg-slate-950/75 border border-white/10 text-[11px] text-slate-300 leading-snug">
+            <strong class="text-sky-300">U1: 74HC595</strong> drives Anodes (<span class="mono">A–G,DP</span>) while <strong class="text-amber-300">U2: ULN2803A</strong> sinks Cathodes (<span class="mono">D0–D7</span>) inside the front cabin Sign TV. Drop Hz below <span class="mono text-white">25 Hz</span> to see live digit scanning!
+          </div>
+          <div>
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Multiplex Scan Rate</span>
+              <span id="lbl-scan-hz" class="mono text-sky-400 font-semibold">240 Hz</span>
+            </div>
+            <input type="range" id="sld-scan-hz" min="2" max="480" value="240">
+            <div class="flex justify-between text-[9px] text-slate-400">
+              <span>2 Hz (Slow Scan)</span>
+              <span>60 Hz (Flicker)</span>
+              <span>480 Hz (POV Solid)</span>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">LED Phosphor Persistence</span>
+              <span id="lbl-persist" class="mono text-sky-400 font-semibold">72%</span>
+            </div>
+            <input type="range" id="sld-persist" min="5" max="100" value="72">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-2 rounded-xl bg-slate-900/80 border border-white/10">
+              <div class="text-[9px] text-slate-400">ACTIVE TRANSISTOR</div>
+              <div id="hud-active-q" class="mono text-xs font-bold text-amber-400">Q0 (DIGIT 0)</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-900/80 border border-white/10">
+              <div class="text-[9px] text-slate-400">74HC595 BYTE</div>
+              <div id="hud-shift-byte" class="mono text-xs font-bold text-emerald-400">0b00111111</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB C: ARDUINO / JS FIRMWARE SANDBOX -->
+        <div id="sub-mcu" class="hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="p-1.5 px-2.5 rounded-lg bg-black/70 border border-white/10 flex items-center gap-2">
+              <span class="text-[9px] text-slate-400">BUFFER:</span>
+              <span id="hud-mcu-preview" class="mono text-xs font-bold tracking-widest text-rose-400">00.00.0000</span>
+            </div>
+            <div class="flex gap-1">
+              <button id="btn-timer-pause" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">Pause</button>
+              <button id="btn-timer-reset" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800 text-slate-200 border border-white/10">00:00</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] text-slate-400">Arduino `loop(ms, truck)` Script:</span>
+            <button id="btn-flash-mcu" class="px-2.5 py-0.5 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[10px] transition">Flash MCU</button>
+          </div>
+          <textarea id="firmware-editor" rows="7" spellcheck="false" class="w-full mono text-[10.5px] leading-snug bg-slate-950/90 text-sky-200 p-2 rounded-xl border border-white/15 focus:outline-none focus:border-sky-400 custom-scroll">// Cabin Sign TV Firmware: MM.SS.mmmm
+function loop(ms, truck) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60) % 100;
+  const secs = totalSec % 60;
+  const millis = Math.floor(ms % 1000);
+
+  setDigit(0, Math.floor(mins / 10), false);
+  setDigit(1, mins % 10, true);
+  setDigit(2, Math.floor(secs / 10), false);
+  setDigit(3, secs % 10, true);
+  setDigit(4, Math.floor(millis / 100), false);
+  setDigit(5, Math.floor((millis / 10) % 10), false);
+  setDigit(6, millis % 10, false);
+  setDigit(7, Math.floor(ms / 50) % 10, false);
+}</textarea>
+          <div id="code-status" class="text-[10px] text-emerald-400 mono">MCU Online @ 16MHz Virtual Clock</div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 2: CRANE KINEMATICS & 7-STAGE / 16-PLATE ASSEMBLY             -->
+      <!-- ================================================================= -->
+      <section id="pane-crane" class="tab-pane hidden space-y-3">
+        <!-- Printables #753654 Mechanical Movements -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">MMRS Crane Kinematics</span>
+            <button id="btn-demo-moves" class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">▶ AUTO DEMO</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">Swing Arm Tilt (-3° to 60°)</span>
+              <span id="lbl-boom-tilt" class="mono text-amber-300">10°</span>
+            </div>
+            <input id="sld-boom-tilt" type="range" min="-3" max="60" step="0.5" value="10" class="amber-thumb">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">360° PETG Click Turret Slew</span>
+              <span id="lbl-turret" class="mono text-amber-300">0°</span>
+            </div>
+            <input id="sld-turret" type="range" min="-180" max="180" step="1" value="0" class="amber-thumb">
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[10px]">
+                <span class="text-slate-300">White Inner Boom</span>
+                <span id="lbl-tele" class="mono text-sky-300">12%</span>
+              </div>
+              <input id="sld-tele" type="range" min="0" max="100" value="12">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]">
+                <span class="text-slate-300">Dual Winch Hooks</span>
+                <span id="lbl-hooks" class="mono text-sky-300">20%</span>
+              </div>
+              <input id="sld-hooks" type="range" min="5" max="100" value="20">
+            </div>
+          </div>
+
+          <!-- Synchronized Outriggers + Rack-and-Pinion Gears X-Ray + Filament Lock -->
+          <div>
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300">Sync Outriggers (LT90)</span>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-gears-xray" class="px-1.5 py-0.5 rounded text-[9px] mono bg-slate-800 text-sky-300 border border-sky-500/40">GEARS X-RAY</button>
+                <button id="btn-filament-lock" class="px-1.5 py-0.5 rounded text-[9px] mono bg-slate-800 text-emerald-300 border border-emerald-500/40">🔓 PIN FREE</button>
+                <span id="lbl-outrig" class="mono text-amber-300">0%</span>
+              </div>
+            </div>
+            <input id="sld-outrig" type="range" min="0" max="100" value="0" class="amber-thumb">
+          </div>
+
+          <!-- 8x8 Counter-Steering & Throttle Test -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[10px]">
+                <span class="text-slate-300">8x8 Counter-Steer</span>
+                <span id="lbl-steer" class="mono text-sky-300">0°</span>
+              </div>
+              <input id="sld-steer" type="range" min="-30" max="30" value="0">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]">
+                <span class="text-slate-300">Wheel Spin Test</span>
+                <span id="lbl-throttle" class="mono text-sky-300">0%</span>
+              </div>
+              <input id="sld-throttle" type="range" min="-100" max="100" value="0">
+            </div>
+          </div>
+        </div>
+
+        <!-- 7-Stage Assembly & CAD Exploded View -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">7-Stage Assembly (16 Plates)</span>
+            <span id="lbl-step-badge" class="mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">STAGE 7/7</span>
+          </div>
+          <div id="txt-step-info" class="text-[10.5px] text-slate-300 bg-slate-900/90 p-2 rounded-lg border border-white/5">
+            Stage 7: Telescopic RIVANA Boom, White Inner Spine & Dual Recovery Hooks mated.
+          </div>
+          <div id="step-buttons" class="grid grid-cols-7 gap-1"></div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="btn-step-prev" class="py-1 rounded-lg bg-slate-800 text-[10px] font-bold border border-white/10">◀ PREV</button>
+            <button id="btn-step-auto" class="py-1 rounded-lg bg-amber-500/25 text-amber-300 text-[10px] font-bold border border-amber-400/40">▶ AUTO BUILD</button>
+            <button id="btn-step-next" class="py-1 rounded-lg bg-slate-800 text-[10px] font-bold border border-white/10">NEXT ▶</button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">💥 CAD Exploded View</span>
+              <span id="lbl-explode" class="mono text-sky-300">0%</span>
+            </div>
+            <input id="sld-explode" type="range" min="0" max="100" value="0">
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 3: RTS NEW FRONTIER UNIT OPS                                  -->
+      <!-- ================================================================= -->
+      <section id="pane-rts" class="tab-pane hidden space-y-3">
+        <div class="p-2.5 rounded-xl bg-slate-950/70 border border-amber-500/35 space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold font-tactical text-amber-400">UNIT: MMRS-LT90 HEAVY RECOVERY</div>
+              <div class="text-[10px] text-slate-400">New Frontier Logistics & Salvage Division</div>
+            </div>
+            <span id="rts-order-badge" class="mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">STANDBY</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-[10px]">
+            <div class="bg-slate-900/90 p-2 rounded-lg border border-white/5">
+              <div class="text-slate-400">HULL INTEGRITY</div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                <div class="h-full bg-emerald-400 w-[96%]"></div>
+              </div>
+              <div class="mono text-emerald-300 mt-0.5">4,800 / 5,000 HP</div>
+            </div>
+            <div class="bg-slate-900/90 p-2 rounded-lg border border-white/5">
+              <div class="text-slate-400">HYDRAULIC BAR</div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                <div id="bar-hydraulics" class="h-full bg-amber-400 w-[78%]"></div>
+              </div>
+              <div id="lbl-hydraulics" class="mono text-amber-300 mt-0.5">310 BAR • READY</div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-xs text-slate-200">RTS Terrain Tap-to-Drive</span>
+            <input id="chk-rts-drive" type="checkbox" checked class="w-4 h-4 accent-amber-500 cursor-pointer">
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-rts-deploy" class="py-2 px-2 rounded-xl text-[10.5px] font-bold font-tactical bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 transition">
+              ⚡ DEPLOY RECOVERY
+            </button>
+            <button id="btn-rts-stow" class="py-2 px-2 rounded-xl text-[10.5px] font-bold font-tactical bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 transition">
+              📦 STOW TRAVEL MODE
+            </button>
+            <button id="btn-rts-pod" class="py-2 px-2 rounded-xl text-[10.5px] font-bold font-tactical bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 transition">
+              🪂 SALVAGE DROP POD
+            </button>
+            <button id="btn-rts-hook" class="py-2 px-2 rounded-xl text-[10.5px] font-bold font-tactical bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 transition">
+              🪝 HOOK / DROP CRATE
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 4: CREW CHARACTERS & RIG LIVERY EDITOR                        -->
+      <!-- ================================================================= -->
+      <section id="pane-crew" class="tab-pane hidden space-y-3">
+        <!-- Dual 3D Crew Characters (Cabin Driver + Exterior Spotter Engineer) -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">3D Crew Characters (Driver & Engineer)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Crew Pose / Station</label>
+              <select id="sel-crew-pose" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200">
+                <option value="idle">Spotter Idle + Driver</option>
+                <option value="signal">Signal Boom Lift</option>
+                <option value="inspect">Inspect Cabin Sign TV</option>
+                <option value="cabonly">Cabin Driver Only</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-300">
+                <span>Crew Scale</span>
+                <span id="lbl-crew-scale" class="mono text-sky-300">1.00x</span>
+              </div>
+              <input id="sld-crew-scale" type="range" min="0.75" max="1.45" step="0.05" value="1.00">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center justify-between bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-white/10 text-xs">
+              <span>Suit Color</span>
+              <input id="clr-crew-suit" type="color" value="#2563eb" class="w-6 h-5 bg-transparent border-0 cursor-pointer">
+            </label>
+            <label class="flex items-center justify-between bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-white/10 text-xs">
+              <span>Helmet/Visor</span>
+              <input id="clr-crew-helm" type="color" value="#f59e0b" class="w-6 h-5 bg-transparent border-0 cursor-pointer">
+            </label>
+          </div>
+        </div>
+
+        <!-- Truck Livery Colors & Dynamic RIVANA / LT90 Decals -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Truck Filament Livery & Decals</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <label class="flex items-center justify-between bg-slate-900/80 px-2 py-1 rounded-lg border border-white/10 text-[11px]">
+              <span>Yellow</span>
+              <input id="clr-trk-yellow" type="color" value="#f2b718" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+            </label>
+            <label class="flex items-center justify-between bg-slate-900/80 px-2 py-1 rounded-lg border border-white/10 text-[11px]">
+              <span>Red</span>
+              <input id="clr-trk-red" type="color" value="#d4422a" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+            </label>
+            <label class="flex items-center justify-between bg-slate-900/80 px-2 py-1 rounded-lg border border-white/10 text-[11px]">
+              <span>White</span>
+              <input id="clr-trk-white" type="color" value="#e5e7eb" class="w-5 h-5 bg-transparent border-0 cursor-pointer">
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[9px] text-slate-400 block mb-0.5">Boom & Tire Brand</label>
+              <input id="inp-decal-brand" type="text" maxlength="10" value="RIVANA" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-amber-300">
+            </div>
+            <div>
+              <label class="text-[9px] text-slate-400 block mb-0.5">Outrigger Code</label>
+              <input id="inp-decal-code" type="text" maxlength="6" value="LT90" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs mono font-bold text-sky-300">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 5: TERRAIN, GRID & CSS WORKS POST-FX                          -->
+      <!-- ================================================================= -->
+      <section id="pane-world" class="tab-pane hidden space-y-3">
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">3D Terrain & Grid Mode</div>
+          <div class="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
+            <button data-ter="cyber" class="ter-btn py-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40">Dark Cyber Grid</button>
+            <button data-ter="canyon" class="ter-btn py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-white/10">Frontier Red Canyon</button>
+            <button data-ter="prusa" class="ter-btn py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-white/10">Prusa Bed 250x210</button>
+            <button data-ter="arctic" class="ter-btn py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-white/10">Arctic Proving</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+            <button data-grid="rts" class="grid-btn py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/40 font-semibold">RTS Grid</button>
+            <button data-grid="cad" class="grid-btn py-1 rounded-lg bg-slate-900 text-slate-300 border border-white/10 font-semibold">CAD mm</button>
+            <button data-grid="off" class="grid-btn py-1 rounded-lg bg-slate-900 text-slate-300 border border-white/10 font-semibold">Grid Off</button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px]">
+              <span class="text-slate-300">Sun Elevation / Time of Day</span>
+              <span id="lbl-sun" class="mono text-amber-300">62°</span>
+            </div>
+            <input id="sld-sun" type="range" min="8" max="90" value="62" class="amber-thumb">
+          </div>
+        </div>
+
+        <!-- CSS Works Post-Processing Engine -->
+        <div class="p-2.5 rounded-xl bg-slate-950/65 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">CSS Works Filter Engine</span>
+            <button id="btn-css-reset" class="text-[10px] mono text-sky-300 hover:underline">Reset</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Brightness</span><span id="lbl-fx-br" class="mono text-sky-300">100%</span></div>
+              <input id="sld-fx-br" type="range" min="65" max="150" value="100">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Contrast</span><span id="lbl-fx-ct" class="mono text-sky-300">104%</span></div>
+              <input id="sld-fx-ct" type="range" min="75" max="160" value="104">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Saturate</span><span id="lbl-fx-st" class="mono text-sky-300">108%</span></div>
+              <input id="sld-fx-st" type="range" min="0" max="200" value="108">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Hue Rotate</span><span id="lbl-fx-hu" class="mono text-sky-300">0°</span></div>
+              <input id="sld-fx-hu" type="range" min="-180" max="180" value="0">
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-[10px] pt-1">
+            <label class="flex items-center gap-1 bg-slate-900/80 p-1.5 rounded-lg border border-white/10 cursor-pointer">
+              <input id="chk-fx-crt" type="checkbox" class="accent-sky-400"> CRT Lines
+            </label>
+            <label class="flex items-center gap-1 bg-slate-900/80 p-1.5 rounded-lg border border-white/10 cursor-pointer">
+              <input id="chk-fx-vig" type="checkbox" checked class="accent-sky-400"> Vignette
+            </label>
+            <label class="flex items-center gap-1 bg-slate-900/80 p-1.5 rounded-lg border border-white/10 cursor-pointer">
+              <input id="chk-fx-inv" type="checkbox" class="accent-sky-400"> Blueprint
+            </label>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <!-- Compact Top-Right Telemetry Toast -->
+  <div id="toast-pill" class="fixed top-3 right-3 z-20 glass-hud rounded-xl px-3 py-1.5 text-[11px] mono text-amber-300 pointer-events-none max-w-[240px] sm:max-w-xs truncate">
+    📺 SIGN TV ATTACHED TO FRONT CABIN
+  </div>
+
+  <!-- Bottom Touch / Orbit Hint -->
+  <div class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3 py-1 rounded-full glass-hud text-[10.5px] text-slate-300 whitespace-nowrap">
+    Drag to Orbit • Pinch/Scroll Zoom • Tap Sign TV or Truck Part to Inspect
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 7-SEGMENT MULTIPLEX FONT & APPLICATION STATE
+    // =========================================================================
+    // Bitmask: bit 0=A, 1=B, 2=C, 3=D, 4=E, 5=F, 6=G, 7=DP
+    const SEG_FONT = {
+      '0': 0b00111111, '1': 0b00000110, '2': 0b01011011, '3': 0b01001111,
+      '4': 0b01100110, '5': 0b01101101, '6': 0b01111101, '7': 0b00000111,
+      '8': 0b01111111, '9': 0b01101111,
+      'A': 0b01110111, 'B': 0b01111100, 'C': 0b00111001, 'D': 0b01011110,
+      'E': 0b01111001, 'F': 0b01110001, 'G': 0b00111101, 'H': 0b01110110,
+      'I': 0b00000110, 'J': 0b00011110, 'K': 0b01110110, 'L': 0b00111000,
+      'M': 0b00110111, 'N': 0b01010100, 'O': 0b00111111, 'P': 0b01110011,
+      'Q': 0b01100111, 'R': 0b01010000, 'S': 0b01101101, 'T': 0b01111000,
+      'U': 0b00111110, 'V': 0b00111110, 'W': 0b00111110, 'X': 0b01110110,
+      'Y': 0b01101110, 'Z': 0b01011011,
+      '-': 0b01000000, '_': 0b00001000, ' ': 0b00000000
+    };
+
+    const BUILD_STAGES = [
+      'Stage 1 (Plates 1,3,4,13): 8x8 Multi-Arch Yellow Chassis, Counter-Steer Spine & Rack-and-Pinion Gears.',
+      'Stage 2 (Plate 14): 8x Off-Road Lugged RIVANA Tires, Deep-Dish Yellow Rims & Angled Deck Spare.',
+      'Stage 3 (Plates 2,7,11): Angular Yellow Military Front Cabin, Split Windshield, Engine & Red Radiator Cages.',
+      'Stage 4 (Cabin Sign TV): Armored Front Cabin 8-Digit 7-Segment Multiplexed LED Sign TV & SPI Conduit.',
+      'Stage 5 (Plates 5,8,9): Synchronized LT90 Outrigger Elevators, White Towers & Filament Lock Pin.',
+      'Stage 6 (Plates 10,12,16): 360° PETG Click-Detent Turret, White Cheek Plates & Red A-Frame Linkage.',
+      'Stage 7 (Plates 6,15): Telescopic RIVANA Crane Boom, White Inner Spine & Dual Recovery Winch Hooks.'
+    ];
+
+    const app = {
+      // Truck Kinematics
+      boomTilt: 10,
+      turretDeg: 0,
+      telePct: 12,
+      hooksPct: 20,
+      outrigPct: 0,
+      filamentLocked: false,
+      gearsXray: false,
+      steerDeg: 0,
+      throttlePct: 0,
+      demoMoves: false,
+      demoTime: 0,
+
+      // Assembly & Explode
+      buildStage: 7,
+      autoBuild: false,
+      autoBuildTimer: 0,
+      explodePct: 0,
+
+      // Sign TV Hardware & Multiplexer
+      tvMount: 'brow',   // 'brow' | 'roof' | 'bumper'
+      tvTiltDeg: 12,
+      tvScale: 1.0,
+      tvDisplayMode: 'timer', // 'timer' | 'telemetry' | 'marquee' | 'custom'
+      marqueeText: 'RIVANA-LT90-OPS ',
+      marqueeScroll: true,
+      shaderMode: 0,     // 0=Subsurface, 1=Glass, 2=Water, 3=Neon Flame
+      tvWireframe: true,
+      tvChipXray: true,
+      tvMaterialize: 1.0,
+      ledColor: new THREE.Color('#ff2a4b'),
+      scanHz: 240,
+      persistence: 0.72,
+      timerRunning: true,
+      elapsedMs: 0,
+      scanAcc: 0,
+      activeDigit: 0,
+      digitBuffer: new Uint8Array(8),
+      segBright: Array.from({ length: 8 }, () => new Float32Array(8)),
+      qDrive: new Float32Array(8),
+      busDrive: new Float32Array(8),
+
+      // RTS Unit Ops & Driving
+      rtsDriveEnabled: true,
+      truckPos: { x: 0, z: 0, heading: 0, wheelSpin: 0 },
+      waypoint: null,
+      hookedCrate: null,
+
+      // Crew & Decals
+      crewPose: 'idle',
+      crewScale: 1.0,
+      brandText: 'RIVANA',
+      codeText: 'LT90',
+
+      // World
+      terrainMode: 'cyber',
+      gridMode: 'rts'
+    };
+
+    function showToast(txt) {
+      const el = document.getElementById('toast-pill');
+      if (el) el.textContent = txt;
+    }
+
+    // =========================================================================
+    // 2. SIGN TV FIRMWARE API (`setDigit`, `writeSignString`, Presets & MCU)
+    // =========================================================================
+    function setDigit(index, charOrNum, dot = false) {
+      if (index < 0 || index > 7) return;
+      const key = String(charOrNum).toUpperCase();
+      let mask = SEG_FONT[key] !== undefined ? SEG_FONT[key] : 0;
+      if (dot) mask |= 0b10000000;
+      app.digitBuffer[index] = mask;
+    }
+
+    function writeSignString(str) {
+      // Parses up to 8 characters with inline '.' decimal points merged onto previous digit
+      const digits = [];
+      for (let i = 0; i < str.length && digits.length < 8; i++) {
+        const ch = str[i];
+        if (ch === '.' && digits.length > 0 && !digits[digits.length - 1].dot) {
+          digits[digits.length - 1].dot = true;
+        } else if (ch !== '.') {
+          digits.push({ ch, dot: false });
+        }
+      }
+      while (digits.length < 8) digits.push({ ch: ' ', dot: false });
+      for (let d = 0; d < 8; d++) {
+        setDigit(d, digits[d].ch, digits[d].dot);
+      }
+    }
+
+    let userLoopFn = null;
+    function compileUserFirmware() {
+      const code = document.getElementById('firmware-editor').value;
+      const statusEl = document.getElementById('code-status');
+      try {
+        const factory = new Function('setDigit', 'writeSignString', 'SEG_FONT', `${code}\nreturn typeof loop === 'function' ? loop : null;`);
+        const fn = factory(setDigit, writeSignString, SEG_FONT);
+        if (typeof fn !== 'function') throw new Error('Define function loop(ms, truck) { ... }');
+        userLoopFn = fn;
+        statusEl.textContent = 'Flashed OK • Running @ 16MHz Virtual Clock';
+        statusEl.className = 'text-[10px] text-emerald-400 mono';
+      } catch (err) {
+        statusEl.textContent = 'Compile Error: ' + err.message;
+        statusEl.className = 'text-[10px] text-rose-400 mono';
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, LIGHTING & PROCEDURAL TRUCK DECAL TEXTURES
+    // =========================================================================
+    let scene, camera, renderer, raycaster, pointerNDC;
+    let ambientLight, hemiLight, sunLight, tvGlowLight;
+    let terrainMesh, rtsGrid, cadGrid, prusaBorder;
+    let truckRoot, chassisGroup, cabGroup, outriggerHousingMesh, rackL, rackR, syncPinionGear, filamentPinMesh;
+    let turretGroup, boomGroup, innerBoomGroup, hookBlockGroup, hookCableL, hookCableR;
+    let tiltPistonL, tiltPistonR;
+    let signTvAnchor, signTvEnclosureGroup, signTvBoardGroup, signTvChipInternals;
+    let driverCrew, spotterCrew, spotterArmR, spotterArmL;
+    let selectionRing, waypointGroup, pathLine;
+
+    const mats = {};
+    const stageObjects = [];   // { obj, stage, basePos, explodeVec, label }
+    const axleSteerHubs = [];  // { pivot, ratio }
+    const roadWheels = [];
+    const outriggerArms = [];  // { slideBeam, jackLeg, side }
+    const salvageCrates = [];
+
+    // Sign TV 3D hardware arrays
+    const tvWireframes = [];
+    const tvDigitSegMeshes = []; // [8][8]
+    const tvTransistorMeshes = [];
+    const tvCathodeLines = [];
+    const tvAnodeLines = [];
+    const tvU1Gates = [];
+    const tvU2Pairs = [];
+    const tvMcuCells = [];
+
+    let tireTex, boomBrandTex, lt90Tex, radiatorTex;
+
+    function updateTruckDecalTextures() {
+      const brand = (app.brandText || 'RIVANA').toUpperCase();
+      const code = (app.codeText || 'LT90').toUpperCase();
+
+      // 1. Curved White RIVANA Tire Sidewall Texture
+      const tc = document.createElement('canvas');
+      tc.width = 256; tc.height = 256;
+      const tctx = tc.getContext('2d');
+      tctx.fillStyle = '#1b1e24';
+      tctx.fillRect(0, 0, 256, 256);
+      tctx.strokeStyle = '#2a2f3a';
+      tctx.lineWidth = 9;
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        tctx.beginPath();
+        tctx.moveTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100);
+        tctx.lineTo(128 + Math.cos(a) * 124, 128 + Math.sin(a) * 124);
+        tctx.stroke();
+      }
+      tctx.save();
+      tctx.translate(128, 128);
+      tctx.fillStyle = '#f1f5f9';
+      tctx.font = '700 24px "Chakra Petch", sans-serif';
+      tctx.textAlign = 'center';
+      tctx.textBaseline = 'middle';
+      const step = 0.23;
+      const start = -Math.PI / 2 - ((brand.length - 1) * step) / 2;
+      for (let i = 0; i < brand.length; i++) {
+        const ang = start + i * step;
+        tctx.save();
+        tctx.rotate(ang + Math.PI / 2);
+        tctx.fillText(brand[i], 0, -80);
+        tctx.restore();
+      }
+      // Opposite bottom sidewall stencil
+      for (let i = 0; i < brand.length; i++) {
+        const ang = start + Math.PI + i * step;
+        tctx.save();
+        tctx.rotate(ang + Math.PI / 2);
+        tctx.fillText(brand[i], 0, -80);
+        tctx.restore();
+      }
+      tctx.restore();
+      if (tireTex) { tireTex.image = tc; tireTex.needsUpdate = true; }
+      else tireTex = new THREE.CanvasTexture(tc);
+
+      // 2. Black Boom Nameplate with bold white RIVANA text
+      const bc = document.createElement('canvas');
+      bc.width = 512; bc.height = 128;
+      const bctx = bc.getContext('2d');
+      bctx.fillStyle = '#14171d';
+      bctx.fillRect(0, 0, 512, 128);
+      bctx.strokeStyle = '#e2e8f0';
+      bctx.lineWidth = 6;
+      bctx.strokeRect(8, 8, 496, 112);
+      bctx.fillStyle = '#ffffff';
+      bctx.font = '700 74px "Chakra Petch", sans-serif';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillText(brand, 256, 66);
+      if (boomBrandTex) { boomBrandTex.image = bc; boomBrandTex.needsUpdate = true; }
+      else boomBrandTex = new THREE.CanvasTexture(bc);
+
+      // 3. White Outrigger Housing with LT90 Stencil Badge
+      const lc = document.createElement('canvas');
+      lc.width = 256; lc.height = 128;
+      const lctx = lc.getContext('2d');
+      lctx.fillStyle = '#171a21';
+      lctx.fillRect(0, 0, 256, 128);
+      lctx.strokeStyle = '#f8fafc';
+      lctx.lineWidth = 7;
+      lctx.strokeRect(10, 10, 236, 108);
+      lctx.fillStyle = '#f8fafc';
+      lctx.font = '700 66px "JetBrains Mono", monospace';
+      lctx.textAlign = 'center';
+      lctx.textBaseline = 'middle';
+      lctx.fillText(code, 128, 66);
+      if (lt90Tex) { lt90Tex.image = lc; lt90Tex.needsUpdate = true; }
+      else lt90Tex = new THREE.CanvasTexture(lc);
+
+      // 4. Red Louvered Engine Radiator Grille
+      if (!radiatorTex) {
+        const rc = document.createElement('canvas');
+        rc.width = 128; rc.height = 128;
+        const rctx = rc.getContext('2d');
+        rctx.fillStyle = '#d4422a';
+        rctx.fillRect(0, 0, 128, 128);
+        rctx.fillStyle = '#161920';
+        for (let y = 10; y < 118; y += 16) {
+          for (let x = 10; x < 118; x += 18) {
+            rctx.fillRect(x, y, 12, 10);
+          }
+        }
+        radiatorTex = new THREE.CanvasTexture(rc);
+      }
+    }
+
+    function initMaterials() {
+      updateTruckDecalTextures();
+      mats.yellow   = new THREE.MeshStandardMaterial({ color: 0xf2b718, roughness: 0.36, metalness: 0.08 });
+      mats.red      = new THREE.MeshStandardMaterial({ color: 0xd4422a, roughness: 0.40, metalness: 0.08 });
+      mats.white    = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.36, metalness: 0.06 });
+      mats.grey     = new THREE.MeshStandardMaterial({ color: 0x7c8594, roughness: 0.44, metalness: 0.25 });
+      mats.black    = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.54, metalness: 0.14 });
+      mats.metal    = new THREE.MeshStandardMaterial({ color: 0x28303d, roughness: 0.32, metalness: 0.72 });
+      mats.glass    = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.75, transparent: true, opacity: 0.65 });
+      mats.tireSide = new THREE.MeshStandardMaterial({ map: tireTex, roughness: 0.72, metalness: 0.05 });
+      mats.boomSign = new THREE.MeshStandardMaterial({ map: boomBrandTex, roughness: 0.35 });
+      mats.lt90Sign = new THREE.MeshStandardMaterial({ map: lt90Tex, roughness: 0.35 });
+      mats.radCage  = new THREE.MeshStandardMaterial({ map: radiatorTex, roughness: 0.42 });
+      mats.headlamp = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.85 });
+      mats.pinLock  = new THREE.MeshStandardMaterial({ color: 0xff5500, emissive: 0x9a3412, roughness: 0.3 });
+      mats.crewSuit = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.48 });
+      mats.crewHelm = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.2 });
+      mats.crewSkin = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.55 });
+    }
+
+    function registerStagePart(obj, stage, explodeVec, label) {
+      obj.traverse(c => {
+        if (c.isMesh) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+          c.userData.partLabel = label;
+          c.userData.stage = stage;
+        }
+      });
+      stageObjects.push({
+        obj,
+        stage,
+        basePos: obj.position.clone(),
+        explodeVec: explodeVec ? explodeVec.clone() : new THREE.Vector3(),
+        label
+      });
+      return obj;
+    }
+
+    // =========================================================================
+    // 4. GLSL SHADERS & 3D 8-DIGIT 7-SEGMENT MULTIPLEXED SIGN TV MODULE
+    // =========================================================================
+    const tvUniforms = {
+      uTime: { value: 0 },
+      uMode: { value: 0 },
+      uMaterialize: { value: 1.0 },
+      uLightDir: { value: new THREE.Vector3(0.4, 0.85, 0.5).normalize() },
+      uLedColor: { value: new THREE.Color('#ff2a4b') },
+      uActiveDigit: { value: 0.0 },
+      uActiveMask: { value: 0.0 },
+      uChipXray: { value: 1.0 }
+    };
+
+    const tvVertexShader = `
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      uniform float uTime;
+      uniform float uMode;
+
+      void main() {
+        vLocalPos = position;
+        vec3 pos = position;
+        if (uMode > 1.5 && uMode < 2.5) {
+          pos.y += sin(pos.x * 2.2 + uTime * 3.0) * 0.018 * cos(pos.z * 2.2 + uTime * 2.4);
+        }
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const tvFragmentShader = `
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+
+      uniform float uTime;
+      uniform float uMode;
+      uniform float uMaterialize;
+      uniform vec3 uLightDir;
+      uniform vec3 uLedColor;
+      uniform vec3 uBaseColor;
+      uniform float uIsChip;
+      uniform float uIsPcb;
+      uniform float uActiveDigit;
+      uniform float uActiveMask;
+      uniform float uChipXray;
+
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+              mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+              mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+        );
+      }
+
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.05 + vec3(0.0, -uTime * 1.1, 0.0);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        float n = fbm(vLocalPos * 0.85);
+        float thresh = (1.0 - uMaterialize) * 1.12;
+        if (n < thresh) discard;
+
+        float edgeDist = n - thresh;
+        vec3 edgeFlame = vec3(0.0);
+        if (edgeDist < 0.11 && uMaterialize < 0.99) {
+          float t = 1.0 - (edgeDist / 0.11);
+          edgeFlame = mix(vec3(0.15, 0.65, 1.0), vec3(1.0, 0.45, 0.1), t) * t * 2.4;
+        }
+
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uLightDir);
+        float diff = max(dot(N, L), 0.0);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+        vec3 col = uBaseColor;
+        float alpha = 0.96;
+
+        if (uMode < 0.5) {
+          float wrapDiff = max(0.0, (dot(N, L) + 0.55) / 1.55);
+          float backScatter = pow(clamp(dot(V, -L + N * 0.6), 0.0, 1.0), 2.5);
+          vec3 sssTint = mix(vec3(0.08, 0.48, 0.95), uLedColor, 0.38);
+          col = uBaseColor * (0.30 + 0.70 * wrapDiff) + sssTint * (backScatter * 0.75 + fresnel * 0.45);
+          alpha = 0.95;
+        } else if (uMode < 1.5) {
+          vec3 R = reflect(-V, N);
+          float spec = pow(max(dot(R, L), 0.0), 48.0);
+          vec3 skyRefl = mix(vec3(0.05, 0.12, 0.25), vec3(0.45, 0.85, 1.0), fresnel);
+          col = mix(uBaseColor * 0.45, skyRefl, 0.55 + 0.4 * fresnel) + vec3(0.85, 0.95, 1.0) * spec;
+          alpha = 0.42 + fresnel * 0.50;
+        } else if (uMode < 2.5) {
+          float c1 = sin(vLocalPos.x * 2.5 + uTime * 2.5) * cos(vLocalPos.z * 2.5 - uTime * 2.1);
+          float c2 = noise(vLocalPos * 1.8 + vec3(uTime * 0.8, 0.0, -uTime * 0.9));
+          float caustic = smoothstep(0.45, 0.92, c2 + c1 * 0.15);
+          col = mix(vec3(0.03, 0.18, 0.42), vec3(0.15, 0.72, 0.98), diff * 0.6 + caustic * 0.65);
+          col += vec3(0.5, 0.95, 1.0) * (fresnel * 0.6 + caustic * 0.35);
+          alpha = 0.78 + fresnel * 0.2;
+        } else {
+          float plasma = fbm(vLocalPos * 1.2 + vec3(0.0, -uTime * 1.8, 0.0));
+          vec3 cCold = vec3(0.08, 0.25, 0.95);
+          vec3 cMid  = vec3(0.95, 0.15, 0.65);
+          vec3 cHot  = vec3(1.0, 0.78, 0.25);
+          vec3 flameCol = mix(cCold, cMid, smoothstep(0.25, 0.58, plasma));
+          flameCol = mix(flameCol, cHot, smoothstep(0.58, 0.88, plasma));
+          col = flameCol * (0.85 + 0.65 * fresnel);
+          alpha = 0.90;
+        }
+
+        col += edgeFlame;
+
+        // Procedural PCB Copper Traces & Multiplex Bus Pulses on Board Face
+        if (uIsPcb > 0.5) {
+          vec2 p = vLocalPos.xz;
+          float traceGlow = 0.0;
+          vec3 traceColor = vec3(0.08, 0.55, 0.95);
+
+          for (int i = 0; i < 8; i++) {
+            float fi = float(i);
+            float busZ = -0.05 + fi * 0.095;
+            float inX = step(-4.4, p.x) * step(p.x, 4.4);
+            float wire = smoothstep(0.025, 0.006, abs(p.y - busZ)) * inX;
+            float bitOn = mod(floor(uActiveMask / pow(2.0, fi)), 2.0);
+            float pulse = 0.35 + 0.65 * bitOn * (0.65 + 0.35 * sin(p.x * 5.0 - uTime * 22.0));
+            traceGlow += wire * pulse;
+
+            float u1PinX = -3.65 + fi * 0.21;
+            float feedX = smoothstep(0.022, 0.006, abs(p.x - u1PinX)) * step(busZ, p.y) * step(p.y, 1.05);
+            traceGlow += feedX * pulse;
+          }
+
+          for (int d = 0; d < 8; d++) {
+            float fd = float(d);
+            float qX = -0.35 + fd * 0.27;
+            float digX = -4.35 + fd * 1.24;
+            float isActiveDig = 1.0 - min(abs(uActiveDigit - fd), 1.0);
+            float w1 = smoothstep(0.024, 0.006, abs(p.x - qX)) * step(0.45, p.y) * step(p.y, 1.05);
+            float tY = clamp((0.45 - p.y) / 0.65, 0.0, 1.0);
+            float routeX = mix(qX, digX, tY);
+            float w2 = smoothstep(0.026, 0.006, abs(p.x - routeX)) * step(-0.20, p.y) * step(p.y, 0.45);
+            if ((w1 + w2) > 0.05) {
+              traceColor = mix(traceColor, vec3(1.0, 0.72, 0.15), isActiveDig * 0.85);
+              traceGlow += (w1 + w2) * (0.25 + 0.95 * isActiveDig);
+            }
+          }
+
+          for (int k = 0; k < 3; k++) {
+            float fk = float(k);
+            float spiZ = 1.65 + fk * 0.14;
+            float spiW = smoothstep(0.02, 0.005, abs(p.y - spiZ)) * step(-2.9, p.x) * step(p.x, 3.2);
+            if (spiW > 0.05) {
+              traceColor = vec3(0.2, 0.95, 0.65);
+              traceGlow += spiW * (0.4 + 0.6 * sin(p.x * 8.0 + uTime * 28.0 + fk * 2.0));
+            }
+          }
+
+          vec2 viaGrid = fract(p * 3.5) - 0.5;
+          float viaRing = smoothstep(0.11, 0.08, length(viaGrid)) * smoothstep(0.03, 0.05, length(viaGrid));
+          col += vec3(0.12, 0.32, 0.48) * viaRing * 0.35;
+          col += traceColor * clamp(traceGlow, 0.0, 1.6);
+        }
+
+        if (uIsChip > 0.5 && uChipXray > 0.5) {
+          alpha = min(alpha, 0.24 + fresnel * 0.45);
+        }
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    function makeTvShaderMat(hex, isChip = 0.0, isPcb = 0.0) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: tvUniforms.uTime,
+          uMode: tvUniforms.uMode,
+          uMaterialize: tvUniforms.uMaterialize,
+          uLightDir: tvUniforms.uLightDir,
+          uLedColor: tvUniforms.uLedColor,
+          uBaseColor: { value: new THREE.Color(hex) },
+          uIsChip: { value: isChip },
+          uIsPcb: { value: isPcb },
+          uActiveDigit: tvUniforms.uActiveDigit,
+          uActiveMask: tvUniforms.uActiveMask,
+          uChipXray: tvUniforms.uChipXray
+        },
+        vertexShader: tvVertexShader,
+        fragmentShader: tvFragmentShader,
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+    }
+
+    function addTvWire(mesh, color = 0x38bdf8, opacity = 0.32) {
+      const edges = new THREE.EdgesGeometry(mesh.geometry, 24);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+      mesh.add(line);
+      tvWireframes.push(line);
+    }
+
+    function makePinSprite(text, bg, border, fg, scaleX = 0.74, scaleY = 0.22) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 76;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(6, 6, 244, 64);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(6, 6, 244, 64);
+      ctx.font = 'bold 26px "JetBrains Mono", monospace';
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 39);
+      const tex = new THREE.CanvasTexture(c);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(scaleX, scaleY, 1);
+      return sp;
+    }
+
+    function buildCabinSignTV() {
+      // signTvAnchor attaches to cabGroup so it moves with Cabin Assembly & Truck Driving!
+      signTvAnchor = new THREE.Group();
+      cabGroup.add(signTvAnchor);
+
+      signTvEnclosureGroup = new THREE.Group();
+      signTvAnchor.add(signTvEnclosureGroup);
+
+      // Ruggedized Armored Bezel Frame around the TV Screen (Facing +X forward in truck coords)
+      const bezelOuter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 1.66), mats.metal);
+      bezelOuter.position.set(-0.04, 0, 0);
+      signTvEnclosureGroup.add(bezelOuter);
+
+      // Yellow Heavy-Duty Corner Clamp Ears & Visor Hood
+      const sunHood = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 1.70), mats.yellow);
+      sunHood.position.set(0.03, 0.46, 0);
+      signTvEnclosureGroup.add(sunHood);
+
+      [-0.74, 0.74].forEach(zSide => {
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.10), mats.metal);
+        bracket.position.set(-0.14, -0.34, zSide);
+        signTvEnclosureGroup.add(bracket);
+      });
+
+      // Armored Orange/Black SPI & Power Conduit Cable snaking into Cabin Roof
+      const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.45, 10), mats.red);
+      conduit.rotation.z = Math.PI / 3;
+      conduit.position.set(-0.16, -0.22, 0.55);
+      signTvEnclosureGroup.add(conduit);
+
+      // Dynamic LED Phosphor Glow PointLight illuminating the front cabin hood/brow
+      tvGlowLight = new THREE.PointLight(0xff2a4b, 0.85, 3.2);
+      tvGlowLight.position.set(0.32, 0.0, 0);
+      signTvEnclosureGroup.add(tvGlowLight);
+
+      // =====================================================================
+      // FULL 3D 8-DIGIT 7-SEGMENT MULTIPLEXED CIRCUIT BOARD INSIDE SIGN TV
+      // Board native space: 11.6 wide (X) x 6.2 tall (Z), normal along +Y.
+      // Rotated & scaled cleanly so board face points forward (+X) out of TV!
+      // =====================================================================
+      const boardMount = new THREE.Group();
+      // Rotate native board (+Y normal, X right, -Z top) -> face +X forward, +Y up, -Z right (from front viewer)
+      // Specifically: facing viewer standing in front of truck (+X looking toward -X):
+      // Viewer's left-to-right is +Z to -Z! Let's orient board so digits D0..D7 read Left-to-Right when looking at front of truck!
+      // When looking at front of truck (camera at +X looking -X):
+      // Screen Right is +Z? Let's check: camera at (+5, 2, 0), target (0, 2, 0), up (0, 1, 0):
+      // Forward = (-1, 0, 0). Right = Forward x Up = (-1,0,0) x (0,1,0) = (0, 0, -1)!
+      // So viewer's Left is +Z and viewer's Right is -Z!
+      // In native board: D0 is at local -X, D7 is at local +X, top of digits is -Z, face normal is +Y.
+      // If we set:
+      // local +X -> world -Z (viewer Right)
+      // local -Z -> world +Y (viewer Up) -> local +Z -> world -Y
+      // local +Y -> world +X (facing forward out of cabin!)
+      // Check determinant: X_new=(0,0,-1), Y_new=(1,0,0), Z_new=(0,-1,0) -> det = (-1)*(-1) = +1 (Right-handed, zero mirroring!)
+      const rotMatrix = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(0, 0, -1), // local +X (D0 -> D7) goes Left-to-Right when viewing front of cab!
+        new THREE.Vector3(1, 0, 0),  // local +Y (board face) points +X forward!
+        new THREE.Vector3(0, -1, 0)  // local -Z (top of digits) points +Y upward!
+      );
+      boardMount.setRotationFromMatrix(rotMatrix);
+      boardMount.scale.setScalar(0.132); // 11.6 * 0.132 = 1.53m wide, 6.2 * 0.132 = 0.82m tall inside 1.66x0.92 bezel
+      boardMount.position.set(0.035, 0, 0);
+      signTvEnclosureGroup.add(boardMount);
+
+      signTvBoardGroup = new THREE.Group();
+      boardMount.add(signTvBoardGroup);
+
+      // 1. PCB Substrate with Procedural Copper Traces GLSL Shader
+      const pcbMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(11.6, 0.22, 6.2, 28, 1, 16),
+        makeTvShaderMat('#071324', 0.0, 1.0)
+      );
+      pcbMesh.position.y = -0.11;
+      pcbMesh.userData.partLabel = 'Cabin Sign TV — 8-Digit Multiplexed PCB';
+      signTvBoardGroup.add(pcbMesh);
+      addTvWire(pcbMesh, 0x38bdf8, 0.35);
+
+      // 2. 8-Digit 7-Segment Display Module Housing
+      const dispHousing = new THREE.Mesh(
+        new THREE.BoxGeometry(10.4, 0.42, 2.35, 20, 1, 8),
+        makeTvShaderMat('#101622', 0.2, 0.0)
+      );
+      dispHousing.position.set(0, 0.21, -1.35);
+      dispHousing.userData.partLabel = 'Cabin Sign TV — 8-Digit 7-Segment LED Module';
+      signTvBoardGroup.add(dispHousing);
+      addTvWire(dispHousing, 0x7dd3fc, 0.30);
+
+      // 8 Digits x 8 Segments (A-G + DP)
+      const digitStartX = -4.35;
+      const digitSpacing = 1.24;
+      const segTfs = [
+        { x: 0,     z: -0.72, w: 0.68, d: 0.14 }, // A
+        { x: 0.38,  z: -0.36, w: 0.14, d: 0.62 }, // B
+        { x: 0.38,  z:  0.36, w: 0.14, d: 0.62 }, // C
+        { x: 0,     z:  0.72, w: 0.68, d: 0.14 }, // D
+        { x: -0.38, z:  0.36, w: 0.14, d: 0.62 }, // E
+        { x: -0.38, z: -0.36, w: 0.14, d: 0.62 }, // F
+        { x: 0,     z:  0.00, w: 0.66, d: 0.14 }, // G
+        { x: 0.56,  z:  0.72, w: 0.15, d: 0.15 }  // DP
+      ];
+
+      for (let d = 0; d < 8; d++) {
+        const dx = digitStartX + d * digitSpacing;
+        const dz = -1.35;
+        const segArr = [];
+        for (let s = 0; s < 8; s++) {
+          const tf = segTfs[s];
+          const segMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(tf.w, 0.09, tf.d),
+            new THREE.MeshBasicMaterial({ color: 0x181d29 })
+          );
+          segMesh.position.set(dx + tf.x, 0.45, dz + tf.z);
+          segMesh.userData.partLabel = `Sign TV Digit ${d} Segment`;
+          signTvBoardGroup.add(segMesh);
+          segArr.push(segMesh);
+        }
+        tvDigitSegMeshes.push(segArr);
+      }
+
+      // 3. Hardware Driver ICs: U1 (74HC595), U2 (ULN2803A), MCU GPIO
+      const u1Mesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.32, 0.85, 8, 1, 4), makeTvShaderMat('#182234', 1.0, 0.0));
+      u1Mesh.position.set(-2.9, 0.16, 1.35);
+      u1Mesh.userData.partLabel = 'U1: 74HC595 8-Bit Shift Register (Anode Driver)';
+      signTvBoardGroup.add(u1Mesh);
+      addTvWire(u1Mesh, 0x38bdf8, 0.45);
+
+      const u2Mesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.32, 0.85, 8, 1, 4), makeTvShaderMat('#182234', 1.0, 0.0));
+      u2Mesh.position.set(0.6, 0.16, 1.35);
+      u2Mesh.userData.partLabel = 'U2: ULN2803A Darlington Array (Cathode Digit Mux)';
+      signTvBoardGroup.add(u2Mesh);
+      addTvWire(u2Mesh, 0xfbbf24, 0.45);
+
+      const mcuMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.36, 1.1, 6, 1, 4), makeTvShaderMat('#0f2942', 1.0, 0.0));
+      mcuMesh.position.set(3.9, 0.18, 1.35);
+      mcuMesh.userData.partLabel = 'Cabin Sign TV MCU Controller (16MHz Virtual Clock)';
+      signTvBoardGroup.add(mcuMesh);
+      addTvWire(mcuMesh, 0x34d399, 0.45);
+
+      // 4. Chip X-Ray Silicon Dies, Logic Gates, Darlington Pairs, Bond Wires & Pin IDs
+      signTvChipInternals = new THREE.Group();
+      signTvBoardGroup.add(signTvChipInternals);
+
+      const u1Die = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.42), new THREE.MeshBasicMaterial({ color: 0x0c2438 }));
+      u1Die.position.set(-2.9, 0.08, 1.35);
+      signTvChipInternals.add(u1Die);
+
+      const u1TopPins = ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'GND'];
+      const u1BotPins = ['QA', 'SER', 'OE', 'RCLK', 'SRCLK', 'SRCLR', 'QH\'', 'VCC'];
+
+      for (let i = 0; i < 8; i++) {
+        const px = -3.65 + i * 0.215;
+        const gate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.26), new THREE.MeshBasicMaterial({ color: 0x1e3a5f }));
+        gate.position.set(px, 0.12, 1.35);
+        signTvChipInternals.add(gate);
+        tvU1Gates.push(gate);
+
+        [-1, 1].forEach(side => {
+          const lead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.18), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+          lead.position.set(px, 0.06, 1.35 + side * 0.46);
+          signTvChipInternals.add(lead);
+
+          const bond = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(px, 0.12, 1.35 + side * 0.18),
+              new THREE.Vector3(px, 0.08, 1.35 + side * 0.44)
+            ]),
+            new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.75 })
+          );
+          signTvChipInternals.add(bond);
+        });
+
+        const tTag = makePinSprite(`${16 - i}:${u1TopPins[i]}`, 'rgba(10,18,30,0.9)', '#38bdf8', '#7dd3fc');
+        tTag.position.set(px, 0.36 + (i % 2) * 0.16, 0.78);
+        signTvChipInternals.add(tTag);
+
+        const bTag = makePinSprite(`${i + 1}:${u1BotPins[i]}`, 'rgba(10,18,30,0.9)', '#38bdf8', '#bae6fd');
+        bTag.position.set(px, 0.36 + (i % 2) * 0.16, 1.94);
+        signTvChipInternals.add(bTag);
+      }
+
+      // U2 ULN2803A Die & 8 Darlington Pairs
+      const u2Die = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.05, 0.44), new THREE.MeshBasicMaterial({ color: 0x261d12 }));
+      u2Die.position.set(0.6, 0.08, 1.35);
+      signTvChipInternals.add(u2Die);
+
+      for (let d = 0; d < 8; d++) {
+        const qx = -0.35 + d * 0.27;
+        const bjt1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.11), new THREE.MeshBasicMaterial({ color: 0x451a03 }));
+        bjt1.position.set(qx, 0.12, 1.44);
+        const bjt2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.14), new THREE.MeshBasicMaterial({ color: 0x451a03 }));
+        bjt2.position.set(qx, 0.12, 1.25);
+        signTvChipInternals.add(bjt1, bjt2);
+        tvU2Pairs.push({ bjt1, bjt2 });
+
+        [-1, 1].forEach(side => {
+          const lead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.18), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+          lead.position.set(qx, 0.06, 1.35 + side * 0.46);
+          signTvChipInternals.add(lead);
+        });
+
+        const outTag = makePinSprite(`${18 - d}:OUT${d + 1}`, 'rgba(24,16,8,0.92)', '#fbbf24', '#fde68a');
+        outTag.position.set(qx, 0.36 + (d % 2) * 0.16, 0.78);
+        signTvChipInternals.add(outTag);
+      }
+
+      // MCU Die & 3x4 ALU Matrix
+      const mcuDie = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.65), new THREE.MeshBasicMaterial({ color: 0x062c22 }));
+      mcuDie.position.set(3.9, 0.08, 1.35);
+      signTvChipInternals.add(mcuDie);
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          const cell = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.14), new THREE.MeshBasicMaterial({ color: 0x064e3b }));
+          cell.position.set(3.52 + c * 0.25, 0.12, 1.16 + r * 0.19);
+          signTvChipInternals.add(cell);
+          tvMcuCells.push(cell);
+        }
+      }
+
+      // Chip Title Sprites
+      const chipTitles = [
+        { t: 'U1: 74HC595', c: '#38bdf8', x: -2.9 },
+        { t: 'U2: ULN2803A', c: '#fbbf24', x: 0.6 },
+        { t: 'MCU SPI/HZ', c: '#34d399', x: 3.9 }
+      ];
+      chipTitles.forEach(ct => {
+        const sp = makePinSprite(ct.t, 'rgba(8,14,24,0.88)', ct.c, ct.c, 1.65, 0.34);
+        sp.position.set(ct.x, 0.62, 1.35);
+        signTvChipInternals.add(sp);
+      });
+
+      // 5. Discrete Transistors Q0..Q7 & Cathode/Anode Traces
+      for (let d = 0; d < 8; d++) {
+        const targetX = digitStartX + d * digitSpacing;
+        const qx = -1.2 + d * 0.52;
+        const qMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.20, 0.26), new THREE.MeshBasicMaterial({ color: 0x334155 }));
+        qMesh.position.set(qx, 0.10, 0.45);
+        signTvBoardGroup.add(qMesh);
+        tvTransistorMeshes.push(qMesh);
+
+        const cLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(qx, 0.02, 0.45),
+            new THREE.Vector3(qx, 0.02, 0.10),
+            new THREE.Vector3(targetX, 0.02, -0.15)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0x334155 })
+        );
+        signTvBoardGroup.add(cLine);
+        tvCathodeLines.push(cLine);
+      }
+
+      for (let s = 0; s < 8; s++) {
+        const sx = -3.85 + s * 0.26;
+        const aLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(sx, 0.02, 0.90),
+            new THREE.Vector3(sx, 0.02, 0.25),
+            new THREE.Vector3(-4.6 + s * 0.15, 0.02, -0.18)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0x1e293b })
+        );
+        signTvBoardGroup.add(aLine);
+        tvAnodeLines.push(aLine);
+      }
+
+      updateSignTvMountTransform();
+      registerStagePart(signTvAnchor, 4, new THREE.Vector3(1.4, 0.85, 0), 'Stage 4: Front Cabin 8-Digit 7-Segment LED Sign TV');
+    }
+
+    function updateSignTvMountTransform() {
+      if (!signTvAnchor || !signTvEnclosureGroup) return;
+      // Position relative to cabGroup (cabGroup center is at x=2.28, y=1.22, z=0)
+      if (app.tvMount === 'brow') {
+        // Attached onto Front Cabin Brow / Upper Visor right above split windshield
+        signTvAnchor.position.set(0.56, 0.98, 0);
+      } else if (app.tvMount === 'roof') {
+        // High Highway / Frontier Roof Billboard above cab roof
+        signTvAnchor.position.set(0.05, 1.38, 0);
+      } else {
+        // Heavy Front Bumper / Grille Digital Sign
+        signTvAnchor.position.set(0.76, -0.12, 0);
+      }
+
+      // Update Stage 4 basePos so CAD Exploded View respects current mount style
+      const entry = stageObjects.find(s => s.obj === signTvAnchor);
+      if (entry) entry.basePos.copy(signTvAnchor.position);
+
+      // Tilt around Z axis (positive tilts slightly downward/upward toward viewer)
+      signTvEnclosureGroup.rotation.z = THREE.MathUtils.degToRad(-app.tvTiltDeg);
+      signTvEnclosureGroup.scale.setScalar(app.tvScale);
+    }
+
+    // =========================================================================
+    // 5. BUILD 3D MMRS HEAVY RECOVERY CRANE TRUCK (PRINTABLES #753654)
+    // =========================================================================
+    function createRivanaWheel(isSpare = false) {
+      const wg = new THREE.Group();
+      const tireGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 24);
+      tireGeo.rotateX(Math.PI / 2);
+      const tire = new THREE.Mesh(tireGeo, [mats.black, mats.tireSide, mats.tireSide]);
+      wg.add(tire);
+
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const lug = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.35), mats.black);
+        lug.position.set(Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0);
+        lug.rotation.z = a;
+        wg.add(lug);
+      }
+
+      const rimGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.36, 18);
+      rimGeo.rotateX(Math.PI / 2);
+      const rim = new THREE.Mesh(rimGeo, mats.yellow);
+      wg.add(rim);
+
+      const hubGeo = new THREE.CylinderGeometry(0.10, 0.10, 0.39, 12);
+      hubGeo.rotateX(Math.PI / 2);
+      const hub = new THREE.Mesh(hubGeo, mats.black);
+      wg.add(hub);
+
+      if (!isSpare) roadWheels.push(wg);
+      return wg;
+    }
+
+    function createSpurGearMesh(radius, teeth, mat) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, 0.16, 20), mat);
+      body.rotation.z = Math.PI / 2;
+      g.add(body);
+      for (let i = 0; i < teeth; i++) {
+        const a = (i / teeth) * Math.PI * 2;
+        const t = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.09), mat);
+        t.position.set(0, Math.cos(a) * radius * 0.9, Math.sin(a) * radius * 0.9);
+        t.rotation.x = -a;
+        g.add(t);
+      }
+      return g;
+    }
+
+    function buildMMRSTruck() {
+      truckRoot = new THREE.Group();
+      scene.add(truckRoot);
+
+      // Pulsing RTS Tactical Selection Ring
+      const ringGeo = new THREE.RingGeometry(2.75, 2.95, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      selectionRing = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+      );
+      selectionRing.position.y = 0.03;
+      truckRoot.add(selectionRing);
+
+      chassisGroup = new THREE.Group();
+      truckRoot.add(chassisGroup);
+
+      // -----------------------------------------------------------------------
+      // STAGE 1: 8x8 MULTI-ARCH YELLOW CHASSIS, STEERING SPINE & INTERNAL GEARS
+      // -----------------------------------------------------------------------
+      const stage1Frame = new THREE.Group();
+      chassisGroup.add(stage1Frame);
+
+      const greySpine = new THREE.Mesh(new THREE.BoxGeometry(5.35, 0.24, 1.02), mats.grey);
+      greySpine.position.set(-0.05, 0.60, 0);
+      stage1Frame.add(greySpine);
+
+      const yellowFenderDeck = new THREE.Mesh(new THREE.BoxGeometry(5.45, 0.18, 1.92), mats.yellow);
+      yellowFenderDeck.position.set(-0.02, 0.86, 0);
+      stage1Frame.add(yellowFenderDeck);
+
+      // Multi-arch angled fender flares over the 4 axles
+      const axleXs = [1.96, 0.86, -0.68, -1.78];
+      axleXs.forEach(ax => {
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 1.98), mats.yellow);
+        arch.position.set(ax, 0.94, 0);
+        stage1Frame.add(arch);
+      });
+
+      // Grey Side Boarding Ladder Steps
+      [-1, 1].forEach(side => {
+        const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.12), mats.grey);
+        ladder.position.set(0.10, 0.58, side * 0.93);
+        stage1Frame.add(ladder);
+      });
+
+      // Internal Rack-and-Pinion Synchronizing Gear Mechanism inside mid-chassis!
+      syncPinionGear = createSpurGearMesh(0.26, 12, mats.yellow);
+      syncPinionGear.position.set(0.14, 1.34, 0);
+      stage1Frame.add(syncPinionGear);
+
+      rackL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.10, 1.15), mats.red);
+      rackL.position.set(0.14, 1.56, 0.15);
+      rackR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.10, 1.15), mats.red);
+      rackR.position.set(0.14, 1.12, -0.15);
+      stage1Frame.add(rackL, rackR);
+
+      registerStagePart(stage1Frame, 1, new THREE.Vector3(0, -0.55, 0), 'Stage 1: 8x8 Multi-Arch Yellow Chassis & Sync Pinion Gear');
+
+      // -----------------------------------------------------------------------
+      // STAGE 2: 8x8 COUNTER-STEER WHEELS + ANGLED DECK SPARE WHEEL
+      // -----------------------------------------------------------------------
+      const steerRatios = [1.0, 0.72, -0.72, -0.88];
+      axleXs.forEach((ax, idx) => {
+        const axleBeam = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 1.56), mats.grey);
+        axleBeam.position.set(ax, 0.46, 0);
+        stage1Frame.add(axleBeam);
+
+        [-1, 1].forEach(side => {
+          const hubPivot = new THREE.Group();
+          hubPivot.position.set(ax, 0.46, side * 0.88);
+          chassisGroup.add(hubPivot);
+
+          const wheel = createRivanaWheel(false);
+          hubPivot.add(wheel);
+          axleSteerHubs.push({ pivot: hubPivot, ratio: steerRatios[idx] });
+
+          registerStagePart(hubPivot, 2, new THREE.Vector3(0, -0.15, side * 0.95), `Stage 2: Axle ${idx + 1} RIVANA Off-Road Wheel`);
+        });
+      });
+
+      // Angled Deck-Mounted Spare Wheel behind Mid-Section
+      const spareHolder = new THREE.Group();
+      spareHolder.position.set(-0.56, 1.38, 0.68);
+      spareHolder.rotation.z = 0.22;
+      spareHolder.add(createRivanaWheel(true));
+      chassisGroup.add(spareHolder);
+      registerStagePart(spareHolder, 2, new THREE.Vector3(0, 0.85, 0.85), 'Stage 2: Deck-Mounted RIVANA Spare Tire');
+
+      // Opposite side equipment drum & spare balance pod
+      const spareHolderL = new THREE.Group();
+      spareHolderL.position.set(-0.56, 1.38, -0.68);
+      spareHolderL.rotation.z = 0.22;
+      spareHolderL.add(createRivanaWheel(true));
+      chassisGroup.add(spareHolderL);
+      registerStagePart(spareHolderL, 2, new THREE.Vector3(0, 0.85, -0.85), 'Stage 2: Left Deck Auxiliary RIVANA Spare Tire');
+
+      // -----------------------------------------------------------------------
+      // STAGE 3: ANGULAR YELLOW FRONT CABIN & ENGINE / RED RADIATOR LOUVERS
+      // -----------------------------------------------------------------------
+      const engineGroup = new THREE.Group();
+      engineGroup.position.set(1.12, 1.34, 0);
+      chassisGroup.add(engineGroup);
+
+      const engCore = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.80, 1.18), mats.black);
+      engineGroup.add(engCore);
+
+      const intakeManifold = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.78), mats.black);
+      intakeManifold.position.set(0, 0.46, 0);
+      engineGroup.add(intakeManifold);
+
+      [-1, 1].forEach(side => {
+        const rad = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.46, 0.36), mats.radCage);
+        rad.position.set(0, -0.02, side * 0.74);
+        engineGroup.add(rad);
+
+        const ventBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), mats.white);
+        ventBadge.rotation.x = Math.PI / 2;
+        ventBadge.position.set(0.25, -0.08, side * 0.91);
+        engineGroup.add(ventBadge);
+      });
+      registerStagePart(engineGroup, 3, new THREE.Vector3(0, 0.95, 0), 'Stage 3: Diesel Powerpack & Red Louvered Radiator Cages');
+
+      // Front Cabin Group
+      cabGroup = new THREE.Group();
+      cabGroup.position.set(2.28, 1.22, 0);
+      chassisGroup.add(cabGroup);
+
+      const cabLower = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.62, 1.86), mats.yellow);
+      cabGroup.add(cabLower);
+
+      const cabUpper = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.58, 1.78), mats.yellow);
+      cabUpper.position.set(-0.06, 0.56, 0);
+      cabGroup.add(cabUpper);
+
+      // Slanted Split Windshield Frame & Tinted Cabin Glass
+      const windFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 1.64), mats.black);
+      windFrame.position.set(0.42, 0.56, 0);
+      windFrame.rotation.z = 0.18;
+      cabGroup.add(windFrame);
+
+      const centerDivider = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.08), mats.yellow);
+      centerDivider.position.set(0.44, 0.56, 0);
+      centerDivider.rotation.z = 0.18;
+      cabGroup.add(centerDivider);
+
+      const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.42, 1.74), mats.glass);
+      cabGlass.position.set(-0.04, 0.55, 0);
+      cabGroup.add(cabGlass);
+
+      // Front Grille Louvers & Bumper with Headlights
+      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.24, 1.50), mats.black);
+      frontGrille.position.set(0.58, -0.04, 0);
+      cabGroup.add(frontGrille);
+
+      [-0.58, 0.58].forEach(hz => {
+        const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.08, 14), mats.headlamp);
+        hl.rotation.z = Math.PI / 2;
+        hl.position.set(0.62, -0.04, hz);
+        cabGroup.add(hl);
+      });
+
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, 1.90), mats.grey);
+      bumper.position.set(0.62, -0.30, 0);
+      cabGroup.add(bumper);
+
+      registerStagePart(cabGroup, 3, new THREE.Vector3(1.15, 0.30, 0), 'Stage 3: Angular Yellow Military Recovery Cabin');
+
+      // -----------------------------------------------------------------------
+      // STAGE 4: ATTACHED FRONT CABIN 8-DIGIT 7-SEGMENT LED SIGN TV
+      // -----------------------------------------------------------------------
+      buildCabinSignTV();
+
+      // -----------------------------------------------------------------------
+      // STAGE 5: SYNCHRONIZED OUTRIGGER ELEVATORS, LT90 TOWERS & FILAMENT PIN
+      // -----------------------------------------------------------------------
+      const outrigStageGroup = new THREE.Group();
+      chassisGroup.add(outrigStageGroup);
+
+      outriggerHousingMesh = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.96, 1.82), mats.white);
+      outriggerHousingMesh.position.set(0.14, 1.38, 0);
+      outrigStageGroup.add(outriggerHousingMesh);
+
+      // LT90 Decal Plaques on Outrigger Towers
+      [-1, 1].forEach(side => {
+        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.05), mats.lt90Sign);
+        plaque.position.set(0.14, 1.52, side * 0.92);
+        outrigStageGroup.add(plaque);
+      });
+
+      // Filament Lock Pin (Physical toggleable pin in front elevator housing)
+      filamentPinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 12), mats.pinLock);
+      filamentPinMesh.rotation.x = Math.PI / 2;
+      filamentPinMesh.position.set(0.46, 1.36, 0.96);
+      filamentPinMesh.visible = false;
+      outrigStageGroup.add(filamentPinMesh);
+
+      // 4 Synchronized Outrigger Arms (Front Left/Right & Rear Left/Right)
+      const outrigCoords = [
+        { x: 0.14,  side:  1 },
+        { x: 0.14,  side: -1 },
+        { x: -2.18, side:  1 },
+        { x: -2.18, side: -1 }
+      ];
+      outrigCoords.forEach(cfg => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.86, 0.30), mats.red);
+        pillar.position.set(cfg.x, 1.34, cfg.side * 0.80);
+        outrigStageGroup.add(pillar);
+
+        const slideBeam = new THREE.Group();
+        slideBeam.position.set(cfg.x, 1.30, cfg.side * 0.88);
+        outrigStageGroup.add(slideBeam);
+
+        const horizBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.65), mats.red);
+        horizBar.position.set(0, 0.12, -cfg.side * 0.20);
+        slideBeam.add(horizBar);
+
+        const jackLeg = new THREE.Group();
+        jackLeg.position.set(0, -0.25, cfg.side * 0.12);
+        slideBeam.add(jackLeg);
+
+        const legStrut = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.18), mats.grey);
+        jackLeg.add(legStrut);
+
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.34), mats.black);
+        pad.position.set(0, -0.38, 0);
+        jackLeg.add(pad);
+
+        outriggerArms.push({ slideBeam, jackLeg, side: cfg.side, baseZ: cfg.side * 0.88 });
+      });
+
+      registerStagePart(outrigStageGroup, 5, new THREE.Vector3(0, 0.75, 0), 'Stage 5: Synchronized LT90 Outriggers & Lock Housing');
+
+      // -----------------------------------------------------------------------
+      // STAGE 6: 360° PETG CLICK TURRET, WHITE CHEEKS & A-FRAME LINKAGE
+      // -----------------------------------------------------------------------
+      turretGroup = new THREE.Group();
+      turretGroup.position.set(-1.44, 1.00, 0);
+      chassisGroup.add(turretGroup);
+
+      const petgClickRing = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.70, 0.18, 24), mats.black);
+      petgClickRing.position.set(0, 0.09, 0);
+      turretGroup.add(petgClickRing);
+
+      const turretSaddle = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 1.34), mats.red);
+      turretSaddle.position.set(-0.10, 0.34, 0);
+      turretGroup.add(turretSaddle);
+
+      [-1, 1].forEach(side => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.92, 0.16), mats.white);
+        cheek.position.set(-0.24, 0.86, side * 0.50);
+        cheek.rotation.z = 0.22;
+        turretGroup.add(cheek);
+      });
+
+      const winchDrumRear = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.84, 18), mats.black);
+      winchDrumRear.rotation.x = Math.PI / 2;
+      winchDrumRear.position.set(-0.74, 0.54, 0);
+      turretGroup.add(winchDrumRear);
+
+      tiltPistonL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.10), mats.red);
+      tiltPistonR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.10), mats.red);
+      tiltPistonL.position.set(0.36, 0.66, 0.58);
+      tiltPistonR.position.set(0.36, 0.66, -0.58);
+      turretGroup.add(tiltPistonL, tiltPistonR);
+
+      registerStagePart(turretGroup, 6, new THREE.Vector3(-0.35, 1.05, 0), 'Stage 6: 360° PETG Click Turret & A-Frame Linkage');
+
+      // -----------------------------------------------------------------------
+      // STAGE 7: TELESCOPIC RIVANA CRANE BOOM & DUAL RECOVERY WINCH HOOKS
+      // -----------------------------------------------------------------------
+      boomGroup = new THREE.Group();
+      boomGroup.position.set(-0.48, 1.24, 0);
+      turretGroup.add(boomGroup);
+
+      const heelDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.88, 20), mats.black);
+      heelDrum.rotation.x = Math.PI / 2;
+      heelDrum.position.set(-0.12, 0.12, 0);
+      boomGroup.add(heelDrum);
+
+      // Red Outer Boom Side Beams
+      const outerBoom = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.48, 0.74), mats.red);
+      outerBoom.position.set(1.78, 0.08, 0);
+      boomGroup.add(outerBoom);
+
+      // Black Boom Collar Bands
+      [0.42, 2.78].forEach(bx => {
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.54, 0.78), mats.black);
+        collar.position.set(bx, 0.08, 0);
+        boomGroup.add(collar);
+      });
+
+      // Black RIVANA Side Plaques on Crane Boom
+      [-1, 1].forEach(side => {
+        const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.34, 0.05), mats.boomSign);
+        plaque.position.set(1.62, 0.08, side * 0.39);
+        boomGroup.add(plaque);
+      });
+
+      // White Telescopic Inner Boom Spine + Red Nose Hook Block
+      innerBoomGroup = new THREE.Group();
+      innerBoomGroup.position.set(3.62, 0.10, 0);
+      boomGroup.add(innerBoomGroup);
+
+      const whiteInnerSpine = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 0.50), mats.white);
+      whiteInnerSpine.position.set(-0.75, 0.04, 0);
+      innerBoomGroup.add(whiteInnerSpine);
+
+      const noseHead = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.46, 0.66), mats.red);
+      noseHead.position.set(0.24, -0.02, 0);
+      innerBoomGroup.add(noseHead);
+
+      // Dual Winch Cables & Dual Black Recovery Hooks
+      hookBlockGroup = new THREE.Group();
+      hookBlockGroup.position.set(0.30, -0.20, 0);
+      innerBoomGroup.add(hookBlockGroup);
+
+      hookCableL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 8), mats.grey);
+      hookCableR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 8), mats.grey);
+      hookCableL.position.set(0, -0.5, 0.18);
+      hookCableR.position.set(0, -0.5, -0.18);
+      hookBlockGroup.add(hookCableL, hookCableR);
+
+      const hookCradle = new THREE.Group();
+      hookCradle.name = 'hookCradle';
+      hookCradle.position.set(0, -0.6, 0);
+      hookBlockGroup.add(hookCradle);
+
+      [-0.18, 0.18].forEach(hz => {
+        const shank = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.07), mats.black);
+        shank.position.set(0, 0, hz);
+        hookCradle.add(shank);
+
+        const claw = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.038, 10, 16, Math.PI * 1.35), mats.black);
+        claw.position.set(0.02, -0.14, hz);
+        claw.rotation.z = Math.PI * 0.85;
+        hookCradle.add(claw);
+      });
+
+      registerStagePart(boomGroup, 7, new THREE.Vector3(0.45, 1.15, 0), 'Stage 7: Telescopic RIVANA Boom & Dual Winch Hooks');
+    }
+
+    // =========================================================================
+    // 6. DUAL 3D CREW CHARACTERS (CABIN DRIVER + EXTERIOR SPOTTER ENGINEER)
+    // =========================================================================
+    function makeCrewFigure(seated = false) {
+      const g = new THREE.Group();
+
+      if (!seated) {
+        [-0.10, 0.10].forEach(lz => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.46, 0.15), mats.crewSuit);
+          leg.position.set(0, 0.23, lz);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+      }
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.34), mats.crewSuit);
+      torso.position.set(0, seated ? 0.22 : 0.66, 0);
+      torso.castShadow = true;
+      g.add(torso);
+
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.36), mats.yellow);
+      vest.position.set(0, seated ? 0.24 : 0.68, 0);
+      g.add(vest);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 14), mats.crewSkin);
+      head.position.set(0, seated ? 0.56 : 1.00, 0);
+      g.add(head);
+
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), mats.crewHelm);
+      helmet.position.set(0, seated ? 0.60 : 1.04, 0);
+      g.add(helmet);
+
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 })
+      );
+      visor.position.set(0.13, seated ? 0.57 : 1.01, 0);
+      g.add(visor);
+
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.12), mats.crewSuit);
+      armL.position.set(0.06, seated ? 0.22 : 0.66, 0.24);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.12), mats.crewSuit);
+      armR.position.set(0.06, seated ? 0.22 : 0.66, -0.24);
+      g.add(armL, armR);
+
+      return { group: g, armL, armR };
+    }
+
+    function buildCrewCharacters() {
+      // 1. Cabin Driver seated inside front yellow cab behind split windshield
+      const drv = makeCrewFigure(true);
+      driverCrew = drv.group;
+      driverCrew.position.set(0.04, 0.24, 0.42);
+      drv.armL.rotation.z = -0.65;
+      drv.armR.rotation.z = -0.65;
+      cabGroup.add(driverCrew);
+
+      // 2. Exterior Recovery Engineer / Spotter beside Outriggers
+      const spt = makeCrewFigure(false);
+      spotterCrew = spt.group;
+      spotterArmL = spt.armL;
+      spotterArmR = spt.armR;
+      truckRoot.add(spotterCrew);
+
+      applyCrewPose();
+    }
+
+    function applyCrewPose() {
+      if (!spotterCrew || !driverCrew) return;
+      driverCrew.scale.setScalar(app.crewScale);
+      spotterCrew.scale.setScalar(app.crewScale);
+
+      if (app.crewPose === 'cabonly') {
+        spotterCrew.visible = false;
+        return;
+      }
+      spotterCrew.visible = true;
+
+      if (app.crewPose === 'idle') {
+        spotterCrew.position.set(0.55, 0, 2.05);
+        spotterCrew.rotation.y = -0.5;
+        spotterArmL.rotation.z = -0.2;
+        spotterArmR.rotation.z = -0.2;
+      } else if (app.crewPose === 'signal') {
+        spotterCrew.position.set(-0.95, 0, 2.25);
+        spotterCrew.rotation.y = -1.1;
+        spotterArmL.rotation.z = -2.4;
+        spotterArmR.rotation.z = -1.9;
+      } else if (app.crewPose === 'inspect') {
+        // Standing right in front of the yellow cabin inspecting the 8-Digit Sign TV!
+        spotterCrew.position.set(4.15, 0, 0.65);
+        spotterCrew.rotation.y = Math.PI + 0.25;
+        spotterArmL.rotation.z = -1.35;
+        spotterArmR.rotation.z = -0.35;
+      }
+    }
+
+    // =========================================================================
+    // 7. TERRAIN PRESETS, GRIDS & SALVAGE DROP PODS
+    // =========================================================================
+    function getTerrainHeight(x, z) {
+      if (app.terrainMode !== 'canyon' && app.terrainMode !== 'arctic') return 0;
+      const dist = Math.hypot(x, z);
+      // Flat proving pad near center (r < 6.5), sculpted rocky rim outside
+      const mask = THREE.MathUtils.smoothstep(dist, 6.5, 19.0);
+      if (mask <= 0.001) return 0;
+      const amp = app.terrainMode === 'canyon' ? 2.4 : 1.1;
+      return mask * amp * (Math.sin(x * 0.22) * Math.cos(z * 0.22) + 0.5 * Math.sin((x + z) * 0.38) + 0.45);
+    }
+
+    function buildWorldAndGrids() {
+      const geo = new THREE.PlaneGeometry(64, 64, 72, 72);
+      geo.rotateX(-Math.PI / 2);
+      terrainMesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({ color: 0x0a0f1a, roughness: 0.88, metalness: 0.12, flatShading: true })
+      );
+      terrainMesh.receiveShadow = true;
+      scene.add(terrainMesh);
+
+      rtsGrid = new THREE.GridHelper(64, 32, 0x38bdf8, 0x17253b);
+      rtsGrid.position.y = 0.02;
+      rtsGrid.material.transparent = true;
+      rtsGrid.material.opacity = 0.42;
+      scene.add(rtsGrid);
+
+      cadGrid = new THREE.GridHelper(32, 64, 0xf59e0b, 0x332814);
+      cadGrid.position.y = 0.025;
+      cadGrid.material.transparent = true;
+      cadGrid.material.opacity = 0.45;
+      cadGrid.visible = false;
+      scene.add(cadGrid);
+
+      // Prusa 250x210 Print Bed Silkscreen Frame
+      prusaBorder = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(12.5, 0.03, 10.5)),
+        new THREE.LineBasicMaterial({ color: 0xf59e0b })
+      );
+      prusaBorder.position.y = 0.03;
+      prusaBorder.visible = false;
+      scene.add(prusaBorder);
+
+      // RTS Waypoint Beacon & Path Line
+      waypointGroup = new THREE.Group();
+      const wpRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.4, 0.58, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      wpRing.rotation.x = -Math.PI / 2;
+      const wpPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.8, 10),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+      );
+      wpPillar.position.y = 0.9;
+      waypointGroup.add(wpRing, wpPillar);
+      waypointGroup.visible = false;
+      scene.add(waypointGroup);
+
+      pathLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
+      );
+      pathLine.visible = false;
+      scene.add(pathLine);
+
+      spawnSalvagePod(4.2, 2.8);
+    }
+
+    function applyTerrainPreset(mode) {
+      app.terrainMode = mode;
+      const colors = {
+        cyber:  { ground: 0x0a0f1a, sky: 0x060911 },
+        canyon: { ground: 0x4e2618, sky: 0x160d10 },
+        prusa:  { ground: 0x141820, sky: 0x080b12 },
+        arctic: { ground: 0x8fb0c7, sky: 0x0f1a29 }
+      }[mode];
+      terrainMesh.material.color.setHex(colors.ground);
+      scene.background.setHex(colors.sky);
+      scene.fog.color.setHex(colors.sky);
+      prusaBorder.visible = (mode === 'prusa');
+
+      const pos = terrainMesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, getTerrainHeight(pos.getX(i), pos.getZ(i)));
+      }
+      pos.needsUpdate = true;
+      terrainMesh.geometry.computeVertexNormals();
+
+      salvageCrates.forEach(c => {
+        if (c !== app.hookedCrate) c.position.y = getTerrainHeight(c.position.x, c.position.z);
+      });
+    }
+
+    function spawnSalvagePod(x, z) {
+      const pod = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.88, 0.64, 0.88),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.35 })
+      );
+      body.position.y = 0.32;
+      body.castShadow = true;
+      pod.add(body);
+
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.92), mats.yellow);
+      band.position.y = 0.42;
+      pod.add(band);
+
+      const lug = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 16), mats.red);
+      lug.position.y = 0.70;
+      pod.add(lug);
+
+      pod.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(pod);
+      salvageCrates.push(pod);
+      return pod;
+    }
+
+    // =========================================================================
+    // 8. KINEMATICS, RACK-AND-PINION GEARS & ASSEMBLY SOLVERS
+    // =========================================================================
+    function applyTruckKinematics() {
+      // 1. 360° Turret Slew
+      turretGroup.rotation.y = THREE.MathUtils.degToRad(app.turretDeg);
+
+      // 2. Boom Tilt (-3° to 60°) + Tracking Hydraulic Linkage Pistons
+      const tiltRad = THREE.MathUtils.degToRad(app.boomTilt);
+      boomGroup.rotation.z = tiltRad;
+      if (tiltPistonL && tiltPistonR) {
+        const pRot = -0.34 + tiltRad * 0.48;
+        const pY = 0.66 + Math.sin(tiltRad) * 0.34;
+        tiltPistonL.rotation.z = pRot;
+        tiltPistonR.rotation.z = pRot;
+        tiltPistonL.position.y = pY;
+        tiltPistonR.position.y = pY;
+      }
+
+      // 3. White Inner Telescopic Boom & Dual Winch Hooks
+      innerBoomGroup.position.x = 3.62 + (app.telePct / 100) * 1.95;
+      const cableLen = 0.35 + (app.hooksPct / 100) * 2.25;
+      hookCableL.scale.y = cableLen;
+      hookCableR.scale.y = cableLen;
+      hookCableL.position.y = -cableLen * 0.5;
+      hookCableR.position.y = -cableLen * 0.5;
+      const cradle = hookBlockGroup.getObjectByName('hookCradle');
+      if (cradle) cradle.position.y = -cableLen;
+
+      // 4. Synchronized Outrigger Elevators + Rack-and-Pinion Gears
+      const outT = app.outrigPct / 100;
+      if (syncPinionGear) syncPinionGear.rotation.x = outT * Math.PI * 2.5;
+      if (rackL && rackR) {
+        rackL.position.z = 0.15 + outT * 0.48;
+        rackR.position.z = -0.15 - outT * 0.48;
+      }
+      outriggerArms.forEach(arm => {
+        const ext = outT * 0.52;
+        const drop = Math.max(0, (outT - 0.25) / 0.75) * 0.56;
+        arm.slideBeam.position.z = arm.baseZ + arm.side * ext;
+        arm.jackLeg.position.y = -0.25 - drop;
+      });
+      if (filamentPinMesh) filamentPinMesh.visible = app.filamentLocked;
+
+      // Gears X-Ray Translucent Mid-Chassis Housing
+      mats.white.transparent = app.gearsXray;
+      mats.white.opacity = app.gearsXray ? 0.24 : 1.0;
+
+      // 5. 8x8 Dual-Axle Front + Rear Counter-Steering
+      const steerRad = THREE.MathUtils.degToRad(app.steerDeg);
+      axleSteerHubs.forEach(h => {
+        h.pivot.rotation.y = steerRad * h.ratio;
+      });
+    }
+
+    function applyAssemblyAndExplode() {
+      const exp = app.explodePct / 100;
+      stageObjects.forEach(item => {
+        item.obj.visible = (item.stage <= app.buildStage);
+        item.obj.position.copy(item.basePos).addScaledVector(item.explodeVec, exp * 1.9);
+      });
+    }
+
+    // =========================================================================
+    // 9. CAMERA ORBIT, PINCH-ZOOM & SMOOTH FLY-TO ("FOCUS SIGN TV" / "TRUCK")
+    // =========================================================================
+    const camCtrl = {
+      theta: 0.78,
+      phi: 1.15,
+      radius: 9.2,
+      target: new THREE.Vector3(0.3, 1.25, 0),
+      goal: null, // { theta, phi, radius, target }
+      dragging: false,
+      panning: false,
+      downX: 0, downY: 0, prevX: 0, prevY: 0, pinchDist: 0
+    };
+
+    function syncCamera() {
+      camCtrl.phi = THREE.MathUtils.clamp(camCtrl.phi, 0.16, Math.PI * 0.485);
+      camCtrl.radius = THREE.MathUtils.clamp(camCtrl.radius, 1.35, 28.0);
+      const sp = Math.sin(camCtrl.phi);
+      camera.position.set(
+        camCtrl.target.x + camCtrl.radius * sp * Math.sin(camCtrl.theta),
+        camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+        camCtrl.target.z + camCtrl.radius * sp * Math.cos(camCtrl.theta)
+      );
+      camera.lookAt(camCtrl.target);
+    }
+
+    function focusSignTvCamera() {
+      if (!signTvEnclosureGroup) return;
+      const tvWorldPos = new THREE.Vector3();
+      signTvEnclosureGroup.getWorldPosition(tvWorldPos);
+      // Truck forward direction in world space
+      const fwdAngle = app.truckPos.heading;
+      // Camera theta in our spherical formula: sin(theta) along +X, cos(theta) along +Z
+      // Truck forward vector is (cos(heading), 0, -sin(heading)), which corresponds to theta = PI/2 + heading!
+      camCtrl.goal = {
+        theta: Math.PI / 2 + fwdAngle,
+        phi: 1.36,
+        radius: 2.35 * app.tvScale,
+        target: tvWorldPos.clone()
+      };
+      showToast('📺 CAMERA FOCUSED ON FRONT CABIN SIGN TV');
+    }
+
+    function focusFullTruckCamera() {
+      camCtrl.goal = {
+        theta: 0.78 + app.truckPos.heading,
+        phi: 1.15,
+        radius: 9.2,
+        target: new THREE.Vector3(app.truckPos.x + 0.2, 1.25, app.truckPos.z)
+      };
+      showToast('🚛 FULL MMRS CRANE TRUCK ORBIT');
+    }
+
+    function focusGearsXrayCamera() {
+      app.gearsXray = true;
+      applyTruckKinematics();
+      const gearWorld = new THREE.Vector3();
+      outriggerHousingMesh.getWorldPosition(gearWorld);
+      camCtrl.goal = {
+        theta: 0.25 + app.truckPos.heading,
+        phi: 1.18,
+        radius: 3.6,
+        target: gearWorld
+      };
+      showToast('⚙️ RACK-AND-PINION SYNCHRONIZING GEARS X-RAY');
+    }
+
+    function bindCameraEvents() {
+      const dom = renderer.domElement;
+      dom.addEventListener('contextmenu', e => e.preventDefault());
+
+      dom.addEventListener('mousedown', e => {
+        camCtrl.dragging = true;
+        camCtrl.panning = (e.button === 2 || e.shiftKey);
+        camCtrl.goal = null;
+        camCtrl.downX = camCtrl.prevX = e.clientX;
+        camCtrl.downY = camCtrl.prevY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (!camCtrl.dragging) return;
+        const dx = e.clientX - camCtrl.prevX;
+        const dy = e.clientY - camCtrl.prevY;
+        camCtrl.prevX = e.clientX;
+        camCtrl.prevY = e.clientY;
+
+        if (camCtrl.panning) {
+          const ps = camCtrl.radius * 0.0015;
+          camCtrl.target.x -= Math.cos(camCtrl.theta) * dx * ps;
+          camCtrl.target.z += Math.sin(camCtrl.theta) * dx * ps;
+          camCtrl.target.y += dy * ps;
+        } else {
+          camCtrl.theta -= dx * 0.007;
+          camCtrl.phi -= dy * 0.007;
+        }
+        syncCamera();
+      });
+
+      window.addEventListener('mouseup', e => {
+        if (!camCtrl.dragging) return;
+        camCtrl.dragging = false;
+        if (Math.hypot(e.clientX - camCtrl.downX, e.clientY - camCtrl.downY) < 6 && e.button === 0) {
+          handleSceneTap(e.clientX, e.clientY);
+        }
+      });
+
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        camCtrl.goal = null;
+        camCtrl.radius += e.deltaY * 0.006;
+        syncCamera();
+      }, { passive: false });
+
+      dom.addEventListener('touchstart', e => {
+        camCtrl.goal = null;
+        if (e.touches.length === 1) {
+          camCtrl.dragging = true;
+          camCtrl.downX = camCtrl.prevX = e.touches[0].clientX;
+          camCtrl.downY = camCtrl.prevY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          camCtrl.dragging = false;
+          camCtrl.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && camCtrl.dragging) {
+          const dx = e.touches[0].clientX - camCtrl.prevX;
+          const dy = e.touches[0].clientY - camCtrl.prevY;
+          camCtrl.prevX = e.touches[0].clientX;
+          camCtrl.prevY = e.touches[0].clientY;
+          camCtrl.theta -= dx * 0.008;
+          camCtrl.phi -= dy * 0.008;
+          syncCamera();
+        } else if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (camCtrl.pinchDist > 0) {
+            camCtrl.radius *= (camCtrl.pinchDist / d);
+            syncCamera();
+          }
+          camCtrl.pinchDist = d;
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchend', e => {
+        if (camCtrl.dragging && e.changedTouches.length === 1) {
+          const t = e.changedTouches[0];
+          if (Math.hypot(t.clientX - camCtrl.downX, t.clientY - camCtrl.downY) < 8) {
+            handleSceneTap(t.clientX, t.clientY);
+          }
+        }
+        camCtrl.dragging = false;
+        camCtrl.pinchDist = 0;
+      });
+    }
+
+    function handleSceneTap(cx, cy) {
+      pointerNDC.x = (cx / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(cy / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      // 1. Inspect Truck or Sign TV Part
+      const hits = raycaster.intersectObjects(chassisGroup.children, true);
+      const partHit = hits.find(h => h.object.visible && h.object.userData.partLabel);
+      if (partHit) {
+        const m = partHit.object;
+        showToast(`🔍 ${m.userData.partLabel}`);
+        if (m.material && m.material.emissive) {
+          const old = m.material.emissive.getHex();
+          m.material.emissive.setHex(0xf59e0b);
+          setTimeout(() => m.material.emissive.setHex(old), 320);
+        }
+        return;
+      }
+
+      // 2. RTS Terrain Tap-to-Drive Waypoint
+      if (app.rtsDriveEnabled && terrainMesh) {
+        const gHits = raycaster.intersectObject(terrainMesh);
+        if (gHits.length > 0) {
+          if (app.outrigPct > 15) {
+            showToast('⚠️ STOW OUTRIGGERS BEFORE DRIVING');
+            return;
+          }
+          const pt = gHits[0].point;
+          app.waypoint = { x: pt.x, z: pt.z };
+          waypointGroup.position.set(pt.x, pt.y + 0.04, pt.z);
+          waypointGroup.visible = true;
+          document.getElementById('rts-order-badge').textContent = 'MOVING';
+          showToast(`🎯 RTS WAYPOINT [${pt.x.toFixed(1)}, ${pt.z.toFixed(1)}]`);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 10. UI CONTROLS BINDING
+    // =========================================================================
+    let poseTween = null;
+
+    function setAssemblyStage(st) {
+      app.buildStage = THREE.MathUtils.clamp(st, 1, 7);
+      document.getElementById('lbl-step-badge').textContent = `STAGE ${app.buildStage}/7`;
+      document.getElementById('txt-step-info').textContent = BUILD_STAGES[app.buildStage - 1];
+      document.querySelectorAll('.stage-btn').forEach((b, idx) => {
+        const n = idx + 1;
+        b.className = n === app.buildStage
+          ? 'stage-btn py-1 rounded text-[10px] mono font-bold bg-amber-500 text-slate-950'
+          : n < app.buildStage
+            ? 'stage-btn py-1 rounded text-[10px] mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30'
+            : 'stage-btn py-1 rounded text-[10px] mono font-bold bg-slate-900 text-slate-500 border border-white/5';
+      });
+      applyAssemblyAndExplode();
+    }
+
+    function initUI() {
+      // Collapsible Top-Left Header Pill
+      const hudBody = document.getElementById('hud-body');
+      const chevron = document.getElementById('chevron-icon');
+      let hudOpen = true;
+      document.getElementById('hud-toggle-bar').addEventListener('click', () => {
+        hudOpen = !hudOpen;
+        hudBody.classList.toggle('hidden', !hudOpen);
+        chevron.classList.toggle('rotate-180', hudOpen);
+      });
+
+      // Camera Focus Buttons
+      document.getElementById('btn-cam-tv').addEventListener('click', focusSignTvCamera);
+      document.getElementById('btn-cam-truck').addEventListener('click', focusFullTruckCamera);
+      document.getElementById('btn-cam-gears').addEventListener('click', focusGearsXrayCamera);
+
+      // 5 Primary Tabs
+      const panes = {
+        sign: document.getElementById('pane-sign'),
+        crane: document.getElementById('pane-crane'),
+        rts: document.getElementById('pane-rts'),
+        crew: document.getElementById('pane-crew'),
+        world: document.getElementById('pane-world')
+      };
+      document.querySelectorAll('.main-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.tab;
+          document.querySelectorAll('.main-tab').forEach(b => {
+            b.className = b.dataset.tab === key
+              ? 'main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical bg-sky-500/25 text-sky-300 border border-sky-400/40 leading-tight transition'
+              : 'main-tab py-1.5 rounded-lg text-[10px] font-bold font-tactical text-slate-400 hover:text-slate-200 leading-tight transition';
+          });
+          Object.keys(panes).forEach(k => panes[k].classList.toggle('hidden', k !== key));
+        });
+      });
+
+      // Sign TV Sub-Tabs (SHADER FX / MUX & HZ / ARDUINO JS)
+      const subPanes = ['sub-shader', 'sub-mux', 'sub-mcu'];
+      document.querySelectorAll('.sub-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.subtab;
+          document.querySelectorAll('.sub-tab').forEach(b => {
+            b.className = b.dataset.subtab === target
+              ? 'sub-tab py-1 text-[10px] font-semibold rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30'
+              : 'sub-tab py-1 text-[10px] font-semibold rounded-lg text-slate-400 hover:text-slate-200';
+          });
+          subPanes.forEach(id => document.getElementById(id).classList.toggle('hidden', id !== target));
+        });
+      });
+
+      // Sign TV Mount, Tilt & Scale
+      document.getElementById('sel-tv-mount').addEventListener('change', e => {
+        app.tvMount = e.target.value;
+        updateSignTvMountTransform();
+        applyAssemblyAndExplode();
+      });
+      document.getElementById('sld-tv-tilt').addEventListener('input', e => {
+        app.tvTiltDeg = parseFloat(e.target.value);
+        document.getElementById('lbl-tv-tilt').textContent = `${Math.round(app.tvTiltDeg)}°`;
+        updateSignTvMountTransform();
+      });
+      document.getElementById('sld-tv-scale').addEventListener('input', e => {
+        app.tvScale = parseFloat(e.target.value);
+        document.getElementById('lbl-tv-scale').textContent = `${app.tvScale.toFixed(2)}x`;
+        updateSignTvMountTransform();
+      });
+
+      // Sign TV Display Mode Presets
+      document.querySelectorAll('.tvmode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.tvmode;
+          app.tvDisplayMode = mode;
+          document.querySelectorAll('.tvmode-btn').forEach(b => {
+            b.className = b.dataset.tvmode === mode
+              ? 'tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-sky-500/25 text-sky-200 border border-sky-400/50'
+              : 'tvmode-btn py-1.5 rounded-lg text-[10px] font-bold bg-slate-900/80 text-slate-300 border border-white/10';
+          });
+          document.getElementById('marquee-box').classList.toggle('hidden', mode !== 'marquee');
+          if (mode === 'custom') {
+            document.querySelector('[data-subtab="sub-mcu"]').click();
+          }
+          showToast(`📺 SIGN TV MODE: ${mode.toUpperCase()}`);
+        });
+      });
+      document.getElementById('inp-marquee').addEventListener('input', e => {
+        app.marqueeText = e.target.value || 'RIVANA88';
+      });
+      document.getElementById('chk-marquee-scroll').addEventListener('change', e => {
+        app.marqueeScroll = e.target.checked;
+      });
+
+      // Sign TV GLSL Shader Materials
+      document.querySelectorAll('.mat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = parseInt(btn.dataset.mat, 10);
+          app.shaderMode = m;
+          tvUniforms.uMode.value = m;
+          document.querySelectorAll('.mat-btn').forEach(b => {
+            const sel = parseInt(b.dataset.mat, 10) === m;
+            b.className = sel
+              ? 'mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 border border-sky-400/50 text-white'
+              : 'mat-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900/70 border border-white/10 text-slate-300';
+          });
+        });
+      });
+
+      document.getElementById('chk-tv-wire').addEventListener('change', e => {
+        app.tvWireframe = e.target.checked;
+        tvWireframes.forEach(w => { w.visible = app.tvWireframe; });
+      });
+      document.getElementById('chk-tv-xray').addEventListener('change', e => {
+        app.tvChipXray = e.target.checked;
+        tvUniforms.uChipXray.value = app.tvChipXray ? 1.0 : 0.0;
+        if (signTvChipInternals) signTvChipInternals.visible = app.tvChipXray;
+      });
+      document.getElementById('sld-tv-mat').addEventListener('input', e => {
+        const v = Number(e.target.value);
+        document.getElementById('lbl-tv-mat').textContent = `${v}%`;
+        app.tvMaterialize = v / 100;
+        tvUniforms.uMaterialize.value = app.tvMaterialize;
+      });
+
+      // 4 LED Phosphor Colors (Updates segments, shader, status dot & cabin glow light!)
+      document.querySelectorAll('.led-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const hex = btn.dataset.led;
+          app.ledColor.set(hex);
+          tvUniforms.uLedColor.value.set(hex);
+          if (tvGlowLight) tvGlowLight.color.set(hex);
+          document.getElementById('hud-mcu-preview').style.color = hex;
+          const dot = document.getElementById('status-dot');
+          dot.style.backgroundColor = hex;
+          dot.style.boxShadow = `0 0 9px ${hex}`;
+        });
+      });
+
+      // Multiplex Scan Hz & Persistence
+      document.getElementById('sld-scan-hz').addEventListener('input', e => {
+        app.scanHz = Number(e.target.value);
+        document.getElementById('lbl-scan-hz').textContent = `${app.scanHz} Hz`;
+        document.getElementById('hz-badge').textContent = `${app.scanHz} Hz`;
+      });
+      document.getElementById('sld-persist').addEventListener('input', e => {
+        const v = Number(e.target.value);
+        document.getElementById('lbl-persist').textContent = `${v}%`;
+        app.persistence = v / 100;
+      });
+
+      // Timer & MCU Flash
+      document.getElementById('btn-timer-pause').addEventListener('click', e => {
+        app.timerRunning = !app.timerRunning;
+        e.currentTarget.textContent = app.timerRunning ? 'Pause' : 'Resume';
+      });
+      document.getElementById('btn-timer-reset').addEventListener('click', () => {
+        app.elapsedMs = 0;
+      });
+      document.getElementById('btn-flash-mcu').addEventListener('click', () => {
+        compileUserFirmware();
+        document.querySelector('[data-tvmode="custom"]').click();
+      });
+
+      // Crane Kinematics Sliders
+      const bindCraneSld = (id, lblId, key, fmt) => {
+        document.getElementById(id).addEventListener('input', e => {
+          const v = parseFloat(e.target.value);
+          if (key === 'outrigPct' && app.filamentLocked) {
+            e.target.value = app.outrigPct;
+            showToast('🔒 UNLOCK FILAMENT PIN BEFORE MOVING OUTRIGGERS');
+            return;
+          }
+          app.demoMoves = false;
+          app[key] = v;
+          document.getElementById(lblId).textContent = fmt(v);
+          applyTruckKinematics();
+        });
+      };
+      bindCraneSld('sld-boom-tilt', 'lbl-boom-tilt', 'boomTilt', v => `${v.toFixed(1)}°`);
+      bindCraneSld('sld-turret',    'lbl-turret',    'turretDeg', v => `${Math.round(v)}°`);
+      bindCraneSld('sld-tele',      'lbl-tele',      'telePct', v => `${Math.round(v)}%`);
+      bindCraneSld('sld-hooks',     'lbl-hooks',     'hooksPct', v => `${Math.round(v)}%`);
+      bindCraneSld('sld-outrig',    'lbl-outrig',    'outrigPct', v => `${Math.round(v)}%`);
+      bindCraneSld('sld-steer',     'lbl-steer',     'steerDeg', v => `${Math.round(v)}°`);
+      bindCraneSld('sld-throttle',  'lbl-throttle',  'throttlePct', v => `${Math.round(v)}%`);
+
+      document.getElementById('btn-gears-xray').addEventListener('click', e => {
+        app.gearsXray = !app.gearsXray;
+        e.currentTarget.classList.toggle('bg-sky-500/30', app.gearsXray);
+        applyTruckKinematics();
+      });
+
+      document.getElementById('btn-filament-lock').addEventListener('click', e => {
+        app.filamentLocked = !app.filamentLocked;
+        e.currentTarget.textContent = app.filamentLocked ? '🔒 LOCKED' : '🔓 PIN FREE';
+        applyTruckKinematics();
+        showToast(app.filamentLocked ? '🔒 FILAMENT PIN INSERTED IN LT90 HOUSING' : '🔓 FILAMENT PIN REMOVED');
+      });
+
+      document.getElementById('btn-demo-moves').addEventListener('click', e => {
+        app.filamentLocked = false;
+        document.getElementById('btn-filament-lock').textContent = '🔓 PIN FREE';
+        app.demoMoves = !app.demoMoves;
+        e.currentTarget.textContent = app.demoMoves ? '⏹ STOP DEMO' : '▶ AUTO DEMO';
+      });
+
+      // 7-Stage Assembly Controls
+      const stepWrap = document.getElementById('step-buttons');
+      for (let i = 1; i <= 7; i++) {
+        const b = document.createElement('button');
+        b.textContent = i;
+        b.addEventListener('click', () => { app.autoBuild = false; setAssemblyStage(i); });
+        stepWrap.appendChild(b);
+      }
+      setAssemblyStage(7);
+
+      document.getElementById('btn-step-prev').addEventListener('click', () => { app.autoBuild = false; setAssemblyStage(app.buildStage - 1); });
+      document.getElementById('btn-step-next').addEventListener('click', () => { app.autoBuild = false; setAssemblyStage(app.buildStage + 1); });
+      document.getElementById('btn-step-auto').addEventListener('click', () => {
+        app.autoBuild = !app.autoBuild;
+        if (app.autoBuild) { setAssemblyStage(1); app.autoBuildTimer = 0; }
+      });
+      document.getElementById('sld-explode').addEventListener('input', e => {
+        app.explodePct = parseFloat(e.target.value);
+        document.getElementById('lbl-explode').textContent = `${Math.round(app.explodePct)}%`;
+        applyAssemblyAndExplode();
+      });
+
+      // RTS Ops Buttons
+      document.getElementById('chk-rts-drive').addEventListener('change', e => {
+        app.rtsDriveEnabled = e.target.checked;
+      });
+      document.getElementById('btn-rts-deploy').addEventListener('click', () => {
+        app.filamentLocked = false;
+        app.waypoint = null;
+        waypointGroup.visible = false;
+        pathLine.visible = false;
+        poseTween = { outrigPct: 100, boomTilt: 45, telePct: 55, hooksPct: 58 };
+        app.tvDisplayMode = 'marquee';
+        app.marqueeText = 'REC-0P5 ';
+        app.marqueeScroll = false;
+        document.getElementById('inp-marquee').value = 'REC-0P5 ';
+        document.getElementById('rts-order-badge').textContent = 'DEPLOYED';
+        showToast('⚡ DEPLOYING RECOVERY STANCE • SIGN TV: REC-0P5');
+      });
+      document.getElementById('btn-rts-stow').addEventListener('click', () => {
+        app.filamentLocked = false;
+        poseTween = { outrigPct: 0, boomTilt: 0, turretDeg: 0, telePct: 0, hooksPct: 15, steerDeg: 0 };
+        app.tvDisplayMode = 'timer';
+        document.getElementById('rts-order-badge').textContent = 'TRAVEL';
+        showToast('📦 STOWING CRANE FOR ROAD MARCH');
+      });
+      document.getElementById('btn-rts-pod').addEventListener('click', () => {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 4.0 + Math.random() * 3.0;
+        spawnSalvagePod(app.truckPos.x + Math.cos(ang) * r, app.truckPos.z + Math.sin(ang) * r);
+        showToast('🪂 FRONTIER SALVAGE POD DROPPED');
+      });
+      document.getElementById('btn-rts-hook').addEventListener('click', toggleSalvageHook);
+
+      // Crew & Rig Livery Controls
+      document.getElementById('sel-crew-pose').addEventListener('change', e => {
+        app.crewPose = e.target.value;
+        applyCrewPose();
+      });
+      document.getElementById('sld-crew-scale').addEventListener('input', e => {
+        app.crewScale = parseFloat(e.target.value);
+        document.getElementById('lbl-crew-scale').textContent = `${app.crewScale.toFixed(2)}x`;
+        applyCrewPose();
+      });
+      document.getElementById('clr-crew-suit').addEventListener('input', e => mats.crewSuit.color.set(e.target.value));
+      document.getElementById('clr-crew-helm').addEventListener('input', e => mats.crewHelm.color.set(e.target.value));
+
+      document.getElementById('clr-trk-yellow').addEventListener('input', e => mats.yellow.color.set(e.target.value));
+      document.getElementById('clr-trk-red').addEventListener('input', e => mats.red.color.set(e.target.value));
+      document.getElementById('clr-trk-white').addEventListener('input', e => mats.white.color.set(e.target.value));
+
+      document.getElementById('inp-decal-brand').addEventListener('input', e => {
+        app.brandText = e.target.value || 'RIVANA';
+        updateTruckDecalTextures();
+      });
+      document.getElementById('inp-decal-code').addEventListener('input', e => {
+        app.codeText = e.target.value || 'LT90';
+        updateTruckDecalTextures();
+      });
+
+      // Terrain, Grid & CSS Works Controls
+      document.querySelectorAll('.ter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = btn.dataset.ter;
+          applyTerrainPreset(m);
+          document.querySelectorAll('.ter-btn').forEach(b => {
+            b.className = b.dataset.ter === m
+              ? 'ter-btn py-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40'
+              : 'ter-btn py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-white/10';
+          });
+        });
+      });
+
+      document.querySelectorAll('.grid-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const g = btn.dataset.grid;
+          app.gridMode = g;
+          rtsGrid.visible = (g === 'rts');
+          cadGrid.visible = (g === 'cad');
+          document.querySelectorAll('.grid-btn').forEach(b => {
+            b.className = b.dataset.grid === g
+              ? 'grid-btn py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/40 font-semibold'
+              : 'grid-btn py-1 rounded-lg bg-slate-900 text-slate-300 border border-white/10 font-semibold';
+          });
+        });
+      });
+
+      document.getElementById('sld-sun').addEventListener('input', e => {
+        const deg = parseFloat(e.target.value);
+        document.getElementById('lbl-sun').textContent = `${Math.round(deg)}°`;
+        const rad = THREE.MathUtils.degToRad(deg);
+        sunLight.position.set(Math.cos(rad) * 20, Math.sin(rad) * 22, 12);
+        sunLight.intensity = 0.55 + Math.sin(rad) * 0.9;
+      });
+
+      const rootStyle = document.documentElement.style;
+      const bindFx = (id, lbl, prop, unit) => {
+        document.getElementById(id).addEventListener('input', e => {
+          rootStyle.setProperty(prop, `${e.target.value}${unit}`);
+          document.getElementById(lbl).textContent = `${e.target.value}${unit}`;
+        });
+      };
+      bindFx('sld-fx-br', 'lbl-fx-br', '--fx-bright', '%');
+      bindFx('sld-fx-ct', 'lbl-fx-ct', '--fx-contrast', '%');
+      bindFx('sld-fx-st', 'lbl-fx-st', '--fx-sat', '%');
+      bindFx('sld-fx-hu', 'lbl-fx-hu', '--fx-hue', 'deg');
+
+      document.getElementById('chk-fx-crt').addEventListener('change', e => {
+        document.getElementById('fx-scanlines').style.opacity = e.target.checked ? '1' : '0';
+      });
+      document.getElementById('chk-fx-vig').addEventListener('change', e => {
+        document.getElementById('fx-vignette').style.opacity = e.target.checked ? '0.42' : '0';
+      });
+      document.getElementById('chk-fx-inv').addEventListener('change', e => {
+        rootStyle.setProperty('--fx-invert', e.target.checked ? '100%' : '0%');
+      });
+      document.getElementById('btn-css-reset').addEventListener('click', () => {
+        rootStyle.setProperty('--fx-bright', '100%');
+        rootStyle.setProperty('--fx-contrast', '104%');
+        rootStyle.setProperty('--fx-sat', '108%');
+        rootStyle.setProperty('--fx-hue', '0deg');
+        rootStyle.setProperty('--fx-invert', '0%');
+        document.getElementById('sld-fx-br').value = 100; document.getElementById('lbl-fx-br').textContent = '100%';
+        document.getElementById('sld-fx-ct').value = 104; document.getElementById('lbl-fx-ct').textContent = '104%';
+        document.getElementById('sld-fx-st').value = 108; document.getElementById('lbl-fx-st').textContent = '108%';
+        document.getElementById('sld-fx-hu').value = 0;   document.getElementById('lbl-fx-hu').textContent = '0°';
+        document.getElementById('chk-fx-inv').checked = false;
+      });
+    }
+
+    function syncCraneSlidersUI() {
+      document.getElementById('sld-boom-tilt').value = app.boomTilt;
+      document.getElementById('lbl-boom-tilt').textContent = `${app.boomTilt.toFixed(1)}°`;
+      document.getElementById('sld-turret').value = app.turretDeg;
+      document.getElementById('lbl-turret').textContent = `${Math.round(app.turretDeg)}°`;
+      document.getElementById('sld-tele').value = app.telePct;
+      document.getElementById('lbl-tele').textContent = `${Math.round(app.telePct)}%`;
+      document.getElementById('sld-hooks').value = app.hooksPct;
+      document.getElementById('lbl-hooks').textContent = `${Math.round(app.hooksPct)}%`;
+      document.getElementById('sld-outrig').value = app.outrigPct;
+      document.getElementById('lbl-outrig').textContent = `${Math.round(app.outrigPct)}%`;
+      document.getElementById('sld-steer').value = app.steerDeg;
+      document.getElementById('lbl-steer').textContent = `${Math.round(app.steerDeg)}°`;
+    }
+
+    function toggleSalvageHook() {
+      const cradle = hookBlockGroup.getObjectByName('hookCradle');
+      if (!cradle) return;
+      const hookWorld = new THREE.Vector3();
+      cradle.getWorldPosition(hookWorld);
+
+      if (app.hookedCrate) {
+        const c = app.hookedCrate;
+        scene.attach(c);
+        c.rotation.set(0, c.rotation.y, 0);
+        c.position.y = getTerrainHeight(c.position.x, c.position.z);
+        app.hookedCrate = null;
+        showToast('📦 SALVAGE CRATE RELEASED ON TERRAIN');
+        return;
+      }
+
+      let best = null, minD = 2.8;
+      salvageCrates.forEach(c => {
+        const d = c.position.distanceTo(hookWorld);
+        if (d < minD) { minD = d; best = c; }
+      });
+
+      if (best) {
+        app.hookedCrate = best;
+        cradle.attach(best);
+        best.position.set(0, -0.82, 0);
+        best.rotation.set(0, 0, 0);
+        showToast('🪝 SALVAGE CRATE HOOKED — SLEW OR RAISE BOOM!');
+      } else {
+        showToast('🪝 POSITION CRANE HOOKS CLOSER TO A SALVAGE POD');
+      }
+    }
+
+    // =========================================================================
+    // 11. REAL-TIME SIGN TV MULTIPLEXER & MAIN SIMULATION LOOP
+    // =========================================================================
+    const offSegColor = new THREE.Color('#161b26');
+    const tmpColor = new THREE.Color();
+
+    function updateSignTvHardware(dt) {
+      if (app.timerRunning) app.elapsedMs += dt * 1000;
+
+      // 1. Populate 8-Digit MCU Buffer according to active Sign TV Display Preset
+      if (app.tvDisplayMode === 'telemetry') {
+        // Live Crane Boom Tilt & Steering/Outrigger Readout: e.g. "b10.St 00"
+        const bVal = Math.round(app.boomTilt).toString().padStart(2, ' ');
+        const sVal = Math.round(Math.abs(app.steerDeg)).toString().padStart(2, '0');
+        const sSign = app.steerDeg < -0.5 ? '-' : ' ';
+        writeSignString(`B${bVal}.S${sSign}${sVal} `);
+      } else if (app.tvDisplayMode === 'marquee') {
+        const raw = (app.marqueeText || 'RIVANA  ').toUpperCase();
+        if (!app.marqueeScroll || raw.length <= 8) {
+          writeSignString(raw.padEnd(8, ' '));
+        } else {
+          const padded = raw + '   ';
+          const offset = Math.floor(app.elapsedMs / 280) % padded.length;
+          let win = '';
+          for (let i = 0; i < 8; i++) win += padded[(offset + i) % padded.length];
+          writeSignString(win);
+        }
+      } else if (userLoopFn) {
+        // 'timer' or 'custom' Arduino loop(ms, truck)
+        try {
+          userLoopFn(app.elapsedMs, app);
+        } catch (e) { /* retain buffer */ }
+      }
+
+      // 2. Time-Division Multiplexing Clock Step at `app.scanHz`
+      app.scanAcc += dt * app.scanHz;
+      const steps = Math.floor(app.scanAcc);
+      if (steps > 0) {
+        app.scanAcc -= steps;
+        for (let i = 0; i < steps; i++) {
+          app.activeDigit = (app.activeDigit + 1) % 8;
+          const d = app.activeDigit;
+          const mask = app.digitBuffer[d];
+          app.qDrive[d] = 1.0;
+          for (let s = 0; s < 8; s++) {
+            if ((mask >> s) & 1) {
+              app.segBright[d][s] = 1.0;
+              app.busDrive[s] = 1.0;
+            }
+          }
+        }
+      }
+
+      // 3. Phosphor Persistence & Decay across 64 LED Segments + ICs
+      const decayRate = THREE.MathUtils.lerp(18.5, 2.1, app.persistence);
+      const decay = Math.exp(-decayRate * dt);
+
+      for (let d = 0; d < 8; d++) {
+        const isCur = (d === app.activeDigit);
+        if (!isCur) app.qDrive[d] *= decay;
+
+        const qv = app.qDrive[d];
+        tmpColor.copy(offSegColor).lerp(new THREE.Color('#fbbf24'), qv);
+        tvTransistorMeshes[d].material.color.copy(tmpColor);
+        tvCathodeLines[d].material.color.copy(tmpColor);
+
+        if (tvU2Pairs[d]) {
+          tmpColor.setHex(0x3b1704).lerp(new THREE.Color('#fbbf24'), qv);
+          tvU2Pairs[d].bjt1.material.color.copy(tmpColor);
+          tmpColor.setHex(0x3b1704).lerp(new THREE.Color('#ff5500'), qv);
+          tvU2Pairs[d].bjt2.material.color.copy(tmpColor);
+        }
+
+        for (let s = 0; s < 8; s++) {
+          const litNow = isCur && ((app.digitBuffer[d] >> s) & 1);
+          if (litNow) app.segBright[d][s] = 1.0;
+          else app.segBright[d][s] *= decay;
+
+          tmpColor.copy(offSegColor).lerp(app.ledColor, app.segBright[d][s]);
+          tvDigitSegMeshes[d][s].material.color.copy(tmpColor);
+        }
+      }
+
+      for (let s = 0; s < 8; s++) {
+        app.busDrive[s] *= decay;
+        tmpColor.copy(offSegColor).lerp(new THREE.Color('#38bdf8'), app.busDrive[s]);
+        tvAnodeLines[s].material.color.copy(tmpColor);
+        if (tvU1Gates[s]) {
+          tmpColor.setHex(0x132842).lerp(new THREE.Color('#38bdf8'), app.busDrive[s]);
+          tvU1Gates[s].material.color.copy(tmpColor);
+        }
+      }
+
+      for (let i = 0; i < tvMcuCells.length; i++) {
+        const bit = ((app.digitBuffer[app.activeDigit] ^ (app.activeDigit * 3)) >> (i % 8)) & 1;
+        tmpColor.setHex(0x063b2d).lerp(new THREE.Color('#34d399'), bit ? 0.95 : 0.15);
+        tvMcuCells[i].material.color.copy(tmpColor);
+      }
+
+      tvUniforms.uActiveDigit.value = app.activeDigit;
+      tvUniforms.uActiveMask.value = app.digitBuffer[app.activeDigit];
+
+      // 4. Update HUD Multiplex & Buffer Readouts
+      const actD = app.activeDigit;
+      const actMask = app.digitBuffer[actD];
+      document.getElementById('hud-active-q').textContent = `Q${actD} (DIGIT ${actD})`;
+      document.getElementById('hud-shift-byte').textContent = '0b' + actMask.toString(2).padStart(8, '0');
+
+      let prevStr = '';
+      for (let d = 0; d < 8; d++) {
+        const m = app.digitBuffer[d] & 0b01111111;
+        const dp = (app.digitBuffer[d] & 0b10000000) !== 0;
+        let ch = ' ';
+        for (const [k, v] of Object.entries(SEG_FONT)) {
+          if (v === m) { ch = k; break; }
+        }
+        prevStr += ch + (dp ? '.' : '');
+      }
+      document.getElementById('hud-mcu-preview').textContent = prevStr;
+    }
+
+    let prevFrame = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - prevFrame) / 1000, 0.05);
+      prevFrame = now;
+
+      tvUniforms.uTime.value += dt;
+
+      // 1. Smooth Camera Preset Flight
+      if (camCtrl.goal) {
+        const g = camCtrl.goal;
+        const k = Math.min(1, dt * 6.5);
+        camCtrl.theta += (g.theta - camCtrl.theta) * k;
+        camCtrl.phi += (g.phi - camCtrl.phi) * k;
+        camCtrl.radius += (g.radius - camCtrl.radius) * k;
+        camCtrl.target.lerp(g.target, k);
+        syncCamera();
+        if (Math.abs(g.radius - camCtrl.radius) < 0.01 && camCtrl.target.distanceTo(g.target) < 0.01) {
+          camCtrl.goal = null;
+        }
+      }
+
+      // 2. Auto-Build Stage Sequencer
+      if (app.autoBuild) {
+        app.autoBuildTimer += dt;
+        if (app.autoBuildTimer > 1.05) {
+          app.autoBuildTimer = 0;
+          if (app.buildStage < 7) setAssemblyStage(app.buildStage + 1);
+          else app.autoBuild = false;
+        }
+      }
+
+      // 3. Tactical Pose Tween (Deploy Recovery / Stow Travel)
+      if (poseTween) {
+        let done = true;
+        Object.keys(poseTween).forEach(k => {
+          const diff = poseTween[k] - app[k];
+          if (Math.abs(diff) > 0.25) {
+            app[k] += diff * Math.min(1, dt * 4.2);
+            done = false;
+          } else app[k] = poseTween[k];
+        });
+        syncCraneSlidersUI();
+        applyTruckKinematics();
+        if (done) poseTween = null;
+      }
+
+      // 4. Auto-Demo All Crane Movements
+      if (app.demoMoves) {
+        app.demoTime += dt;
+        const t = app.demoTime;
+        app.outrigPct = 50 + Math.sin(t * 1.1) * 50;
+        app.boomTilt  = 28 + Math.sin(t * 0.85) * 28;
+        app.turretDeg = Math.sin(t * 0.55) * 105;
+        app.telePct   = 45 + Math.sin(t * 1.3) * 45;
+        app.steerDeg  = Math.sin(t * 1.6) * 26;
+        syncCraneSlidersUI();
+        applyTruckKinematics();
+      }
+
+      // 5. RTS Waypoint Driving & Wheel Spin Throttle Test
+      let driveSpeed = (app.throttlePct / 100) * 3.8;
+      if (app.waypoint && app.outrigPct <= 15) {
+        const dx = app.waypoint.x - app.truckPos.x;
+        const dz = app.waypoint.z - app.truckPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          app.waypoint = null;
+          waypointGroup.visible = false;
+          pathLine.visible = false;
+          app.steerDeg *= 0.5;
+          document.getElementById('rts-order-badge').textContent = 'ARRIVED';
+          syncCraneSlidersUI();
+          applyTruckKinematics();
+        } else {
+          const desired = Math.atan2(-dz, dx);
+          let diff = desired - app.truckPos.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          app.steerDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(diff) * 0.85, -28, 28);
+          app.truckPos.heading += THREE.MathUtils.clamp(diff, -dt * 2.2, dt * 2.2);
+          driveSpeed = Math.min(4.2, dist * 1.7);
+          syncCraneSlidersUI();
+          applyTruckKinematics();
+
+          waypointGroup.rotation.y += dt * 2.6;
+          pathLine.geometry.setFromPoints([
+            new THREE.Vector3(app.truckPos.x, getTerrainHeight(app.truckPos.x, app.truckPos.z) + 0.08, app.truckPos.z),
+            new THREE.Vector3(app.waypoint.x, getTerrainHeight(app.waypoint.x, app.waypoint.z) + 0.08, app.waypoint.z)
+          ]);
+          pathLine.visible = true;
+        }
+      }
+
+      if (Math.abs(driveSpeed) > 0.01 && app.outrigPct <= 15) {
+        if (!app.waypoint && Math.abs(app.throttlePct) > 1) {
+          // Stationary wheel spin test on jacks or mild forward roll
+          app.truckPos.wheelSpin -= (driveSpeed * dt) / 0.46;
+        } else {
+          app.truckPos.x = THREE.MathUtils.clamp(app.truckPos.x + Math.cos(app.truckPos.heading) * driveSpeed * dt, -26, 26);
+          app.truckPos.z = THREE.MathUtils.clamp(app.truckPos.z - Math.sin(app.truckPos.heading) * driveSpeed * dt, -26, 26);
+          app.truckPos.wheelSpin -= (driveSpeed * dt) / 0.46;
+        }
+        roadWheels.forEach(w => { w.rotation.z = app.truckPos.wheelSpin; });
+      }
+
+      // Seat Truck onto Sculpted 3D Terrain
+      const tx = app.truckPos.x, tz = app.truckPos.z;
+      const hc = getTerrainHeight(tx, tz);
+      const fx = Math.cos(app.truckPos.heading) * 1.9;
+      const fz = -Math.sin(app.truckPos.heading) * 1.9;
+      const hf = getTerrainHeight(tx + fx, tz + fz);
+      const hr = getTerrainHeight(tx - fx, tz - fz);
+      truckRoot.position.set(tx, hc, tz);
+      truckRoot.rotation.set(0, app.truckPos.heading, Math.atan2(hf - hr, 3.8));
+
+      if (selectionRing) {
+        selectionRing.material.opacity = 0.50 + Math.sin(tvUniforms.uTime.value * 3.0) * 0.20;
+      }
+
+      // 6. Advance Front Cabin Sign TV 8-Digit 7-Segment Multiplex Simulation
+      updateSignTvHardware(dt);
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 12. BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      const stage = document.getElementById('webgl-stage');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060911);
+      scene.fog = new THREE.FogExp2(0x060911, 0.017);
+
+      camera = new THREE.PerspectiveCamera(43, window.innerWidth / window.innerHeight, 0.1, 140);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      stage.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+      pointerNDC = new THREE.Vector2();
+
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.54);
+      scene.add(ambientLight);
+
+      hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.45);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xfffbeb, 1.30);
+      sunLight.position.set(10, 19, 12);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      const d = 15;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.42);
+      rimLight.position.set(-12, 8, -10);
+      scene.add(rimLight);
+
+      initMaterials();
+      buildWorldAndGrids();
+      buildMMRSTruck();
+      buildCrewCharacters();
+
+      compileUserFirmware();
+      applyTruckKinematics();
+      applyAssemblyAndExplode();
+      initUI();
+      bindCameraEvents();
+      syncCamera();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    };
+  </script>
+</body>
+</html>
